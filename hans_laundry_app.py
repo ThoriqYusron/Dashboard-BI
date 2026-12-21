@@ -4,13 +4,16 @@ Han's Laundry — Business Intelligence Dashboard (Streamlit)
 Design system : dashboard-design + visual-hierarchy + typography-scale
 Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
 
-Perbaikan tata letak & tipografi:
-  - Modular type scale rapi: KPI value 23–24px bold (tabular), section title 15px semibold,
-    body/item 13px medium, metadata/footer 11.5px muted dengan line-height & letter-spacing konsisten.
-  - Perbaikan overlap judul "Top Klasifikasi Biaya" & "Filter kategori" dengan selectbox di Tab 3.
-  - Perbaikan wrapping 2 baris di footer 4 KPI Card agar posisi bullet bar & baseline selalu sejajar.
-  - Badge/chip di "Perlu Perhatian" diberi flex-shrink: 0 agar teks kiri lebih lega & tidak sempit.
-  - Penyelarasan tinggi kartu kiri-kanan di Tab 1, Tab 2, dan Tab 3 (responsif di layar mobile).
+Revisi akhir:
+  - Modular type scale & hierarki visual rapi (KPI bold tabular, panel title semibold, metadata muted).
+  - Perbaikan overlap judul "Top Klasifikasi Biaya" & dropdown filter di Tab 3.
+  - Perbaikan footer 4 KPI Card agar selalu 1 baris & posisi bullet bar sejajar.
+  - Tinggi kartu kiri–kanan dikunci eksplisit & disejajarkan presisi:
+      * Tab 1 Atas  : Pendapatan Harian & Perlu Perhatian         -> 420px (plot height 336px)
+      * Tab 1 Bawah : Komposisi Biaya & Sumber Pendapatan/Akun    -> 396px
+      * Tab 2       : Pendapatan Mingguan & Pola Rata-rata Harian -> 420px (plot height 336px)
+      * Tab 3       : Rincian HPP & Top Klasifikasi Biaya         -> 508px (plot height 366px)
+    Pada layar mobile (<=768px), tinggi otomatis kembali fleksibel (height: auto).
 
 Data source : 'Data Warehouse Laundry Hans.xlsx' (dibaca langsung tanpa modifikasi Excel).
 """
@@ -243,7 +246,7 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
 .pill-warn {{ background: {WARN_SOFT}; border-color: #FDE68A; color: {WARN_TEXT}; }}
 .dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; }}
 
-/* Frosted glass card untuk HTML kustom */
+/* Frosted glass card untuk HTML kustom (tinggi sejajar presisi) */
 .card {{
   background: {SURFACE};
   border: 1px solid {BORDER};
@@ -254,10 +257,19 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   padding: 1.05rem 1.15rem;
   margin-bottom: 0.75rem;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }}
-.card-attn {{ min-height: 378px; }}
-.card-pair-low {{ min-height: 344px; }}
-.card-hpp {{ min-height: 444px; }}
+.card-attn {{ height: 420px; justify-content: space-between; }}
+.card-pair-low {{ height: 396px; justify-content: space-between; }}
+.card-hpp {{ height: 508px; justify-content: space-between; }}
+
+.card-body {{
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex: 1;
+}}
 
 /* KPI Cards — Tinggi & baseline seragam */
 .kpi-card {{
@@ -295,7 +307,7 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   box-shadow: {CARD_SHADOW} !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
-  padding: 1.05rem 1.15rem 0.72rem 1.15rem !important;
+  padding: 1.05rem 1.15rem 0.75rem 1.15rem !important;
   margin-bottom: 0.75rem !important;
   gap: 0.35rem !important;
   box-sizing: border-box !important;
@@ -307,10 +319,10 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
 [class*="st-key-card_daily"],
 [class*="st-key-card_weekly"],
 [class*="st-key-card_dow"] {{
-  min-height: 378px !important;
+  height: 420px !important;
 }}
 [class*="st-key-card_top_cost"] {{
-  min-height: 444px !important;
+  height: 508px !important;
 }}
 {_LEGACY_CHART_CARD_CSS}
 
@@ -388,7 +400,7 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
 /* Baris Perlu Perhatian */
 .attn-row {{
   display: flex; justify-content: space-between; align-items: center; gap: 0.65rem;
-  padding: 0.58rem 0; border-bottom: 1px solid {BORDER_SUBTLE};
+  padding: 0.54rem 0; border-bottom: 1px solid {BORDER_SUBTLE};
 }}
 .attn-row:first-child {{ padding-top: 0.15rem; }}
 .attn-row:last-child {{ border-bottom: none; padding-bottom: 0.1rem; }}
@@ -403,12 +415,12 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
 }}
 
 /* Baris Progress & Komposisi */
-.bar-row {{ padding: 0.5rem 0; border-bottom: 1px solid {BORDER_SUBTLE}; }}
+.bar-row {{ padding: 0.48rem 0; border-bottom: 1px solid {BORDER_SUBTLE}; }}
 .bar-row:first-child {{ padding-top: 0.12rem; }}
 .bar-row:last-child {{ border-bottom: none; padding-bottom: 0.1rem; }}
 .bar-row-top {{
   display: flex; justify-content: space-between; align-items: flex-start;
-  gap: 0.6rem; margin-bottom: 0.34rem;
+  gap: 0.6rem; margin-bottom: 0.32rem;
 }}
 .bar-name-wrap {{ min-width: 0; flex: 1; }}
 .bar-name {{
@@ -495,6 +507,7 @@ div[data-testid="stDataFrame"] {{
   .card-attn, .card-pair-low, .card-hpp,
   [class*="st-key-card_daily"], [class*="st-key-card_weekly"],
   [class*="st-key-card_dow"], [class*="st-key-card_top_cost"] {{
+    height: auto !important;
     min-height: auto !important;
   }}
 }}
@@ -652,7 +665,7 @@ def render_attention_list(items: List[Dict[str, str]]) -> str:
 
 def style_plotly(
     fig: go.Figure,
-    height: int = 275,
+    height: int = 336,
     show_legend: bool = False,
     top_margin: Optional[int] = None,
 ) -> go.Figure:
@@ -1146,7 +1159,7 @@ with tab_overview:
                 tickformat="%d %b" if multi_month else "%d",
                 dtick=86400000 * (2 if selected_days > 14 else 1),
             )
-            st.plotly_chart(style_plotly(fig_d, height=292, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_d, height=336, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     with col_attn:
         attn: List[Dict[str, str]] = []
@@ -1177,7 +1190,7 @@ with tab_overview:
             f'<div class="card card-attn">'
             f'<div class="panel-head"><span class="panel-title">Perlu Perhatian</span>'
             f'<span class="panel-meta">{len(attn)} temuan</span></div>'
-            f'{render_attention_list(attn[:6])}'
+            f'<div class="card-body">{render_attention_list(attn[:6])}</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1207,7 +1220,7 @@ with tab_overview:
             f'<div class="card card-pair-low">'
             f'<div class="panel-head"><span class="panel-title">Komposisi Biaya Operasional</span>'
             f'<span class="panel-meta">Total {fmt_rp(tot_b)}</span></div>'
-            f'{render_share_rows(cat_rows)}'
+            f'<div class="card-body">{render_share_rows(cat_rows)}</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1246,9 +1259,10 @@ with tab_overview:
             f'<div class="card card-pair-low">'
             f'<div class="panel-head"><span class="panel-title">Sumber Pendapatan &amp; Akun Kas</span>'
             f'<span class="panel-meta">Total {fmt_rp(tot_p)}</span></div>'
-            f'{render_share_rows(rev_rows)}'
-            f'<div style="height:0.85rem;"></div>'
-            f'<div class="mini-grid">{akun_cards}</div>'
+            f'<div class="card-body">'
+            f'<div>{render_share_rows(rev_rows)}</div>'
+            f'<div class="mini-grid" style="margin-top:0.8rem;">{akun_cards}</div>'
+            f'</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
@@ -1306,7 +1320,7 @@ with tab_rev:
             tv, tl = make_rp_ticks(ymw, 4)
             fig_w.update_yaxes(tickvals=tv, ticktext=tl, range=[0, ymw])
             fig_w.update_layout(barmode="group")
-            st.plotly_chart(style_plotly(fig_w, height=292, show_legend=True, top_margin=34), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_w, height=336, show_legend=True, top_margin=34), use_container_width=True, config={"displayModeBar": False})
 
     with cv2:
         with chart_card("card_dow"):
@@ -1329,7 +1343,7 @@ with tab_rev:
                 y_dow_max = max(dmax, 1.0) * 1.15
                 tv2, tl2 = make_rp_ticks(y_dow_max, 4)
                 fig_dow.update_yaxes(tickvals=tv2, ticktext=tl2, range=[0, y_dow_max])
-                st.plotly_chart(style_plotly(fig_dow, height=292, show_legend=False, top_margin=34), use_container_width=True, config={"displayModeBar": False})
+                st.plotly_chart(style_plotly(fig_dow, height=336, show_legend=False, top_margin=34), use_container_width=True, config={"displayModeBar": False})
             else:
                 st.markdown('<div class="empty-note">Tidak ada data harian.</div>', unsafe_allow_html=True)
 
@@ -1369,7 +1383,7 @@ with tab_cost:
         st.markdown(
             f'<div class="card card-hpp"><div class="panel-head"><span class="panel-title">Rincian HPP (Bahan &amp; Energi)</span>'
             f'<span class="panel-meta">Total {fmt_rp(hpp_tot)} · {fmt_pct(kpi["rasio_hpp"])} omset</span></div>'
-            f'{render_share_rows(hpp_rows)}</div>',
+            f'<div class="card-body">{render_share_rows(hpp_rows)}</div></div>',
             unsafe_allow_html=True,
         )
 
@@ -1412,7 +1426,7 @@ with tab_cost:
             tvb, tlb = make_rp_ticks(xmb, 4)
             fig_bk.update_xaxes(tickvals=tvb, ticktext=tlb, range=[0, xmb], showgrid=True, gridcolor="rgba(22, 62, 122, 0.12)")
             fig_bk.update_yaxes(showgrid=False, automargin=True)
-            st.plotly_chart(style_plotly(fig_bk, height=305, show_legend=True, top_margin=32), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_bk, height=366, show_legend=True, top_margin=32), use_container_width=True, config={"displayModeBar": False})
 
     if len(biaya_only) >= 4:
         q1, q3 = float(biaya_only["Nominal_Keluar"].quantile(0.25)), float(biaya_only["Nominal_Keluar"].quantile(0.75))
