@@ -1,36 +1,25 @@
 """
 Han's Laundry — Business Intelligence Dashboard (Streamlit)
 -----------------------------------------------------------
-Color system  : Sky-Cobalt Tonal Scale + Cool Ice Frosted Surfaces (WCAG AA/AAA)
+Design system : dashboard-design (quiet, wordless, honest, goal beside the number)
 Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
 
-Tokens:
-  canvas   gradasi biru (#E3F0FF -> #C7E0FC -> #A9CEF7)
-  sidebar  gradasi biru kabut (#D1E4FB -> #C1DAFA -> #B0CFF4)
-  surface  frosted rgba(244, 249, 255, 0.86) | mini-stat #E5F0FD | border #9EC2EB / #8FB6E3
-  ink      #0B1D3B | secondary #243B5C | muted #445D80 | sidebar-caption #314B70
-  brand    #2563B8 (primary) | #1D4F96 (tab/tag aktif) | #173B72 (hover/info) | #6EA8EC (mid)
-  semantic ok #15803D | warn #B45309 | bad #B91C1C | neutral #526A8A
-
-Dark mode token reference (tidak aktif secara default):
-  canvas #0B1D3B -> #112B54 | sidebar #0E2244 | card rgba(23, 59, 114, 0.55)
-  border #294A80 | ink #E3F0FF | muted #A9C4E8 | accent #6EA8EC
-
-Problem rules (sumber: sheet 'Kebutuhan BI' - Staging Laundry Hans.xlsx):
-  - Pencapaian target < 100%            -> Perlu perhatian (amber)
-  - Rasio biaya op > 60% / > 70%        -> Waspada (amber) / Tinggi (red)
-  - Rasio HPP > 25%                     -> Tinggi (amber)
-  - Margin surplus < 35% / < 0          -> Tipis (amber) / Defisit (red)
-  - Kontribusi kategori biaya > 40%     -> Dominan (amber)
-  - Minggu tidak lengkap (hari < 7)     -> Ditandai abu-abu biru, dikecualikan dari WoW
-  - Anomali konfirmasi owner            -> K133 (PENGELOLA 8%), Penjualan Lain-Lain ('KAS')
+Revisi visual (biru tua & kontras grafik):
+  - Tag filter sidebar & tab aktif -> Biru tua (#163E7A), selaras dengan tema gradasi biru
+    (lengkapi dengan .streamlit/config.toml agar native theme Streamlit ikut berubah).
+  - Card pembungkus grafik memakai helper chart_card(key) berbasis st.container(key=...)
+    (dengan fallback :has() untuk Streamlit < 1.39), sehingga tidak bergantung pada
+    data-testid="stVerticalBlockBorderWrapper" yang berubah di Streamlit versi baru.
+  - Seluruh warna batang grafik dinaikkan kontrasnya agar terbaca jelas di atas frosted card
+    maupun langsung di atas latar gradasi biru.
+  - Legenda "Pendapatan vs Biaya per Minggu" diperbaiki agar swatch Pendapatan memakai biru
+    utama (#2563B8), bukan abu-abu minggu parsial (W1).
 
 Data source : 'Data Warehouse Laundry Hans.xlsx' (dibaca langsung tanpa modifikasi Excel).
-Deviation   : KPI card memakai Rupiah penuh (Rp24.606.000) dengan tabular-nums agar presisi
-              sesuai evaluasi keuangan & akademik; sumbu grafik memakai format ringkas (rb/jt).
 """
 
 import html
+import inspect
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -39,7 +28,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 # ==============================================================================
-# 1. KONFIGURASI & COLOR SYSTEM TOKENS
+# 1. KONFIGURASI & DESIGN TOKENS
 # ==============================================================================
 st.set_page_config(
     page_title="Han's Laundry — BI Dashboard",
@@ -48,79 +37,44 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Brand Tonal Scale (Sky-Cobalt / Laundry Blue)
-BLUE_50 = "#F2F7FF"
-BLUE_100 = "#E3F0FF"
-BLUE_200 = "#C7E0FC"
-BLUE_300 = "#A9CEF7"
-BLUE_400 = "#6EA8EC"
-BLUE_500 = "#3B82D6"
-BLUE_600 = "#2563B8"
-BLUE_700 = "#1D4F96"
-BLUE_800 = "#173B72"
-BLUE_900 = "#0B1D3B"
-
-# Surfaces & Gradients
-BG_CANVAS = "#D8EAFF"
-BG_GRADIENT = f"linear-gradient(135deg, {BLUE_100} 0%, {BLUE_200} 52%, {BLUE_300} 100%)"
-SIDEBAR_GRADIENT = "linear-gradient(180deg, #D1E4FB 0%, #C1DAFA 55%, #B0CFF4 100%)"
-SURFACE_GLASS = "rgba(244, 249, 255, 0.86)"
-SURFACE_SOLID = "#EEF6FF"
-INPUT_BG = "rgba(244, 249, 255, 0.86)"
-MINI_BG = "#E5F0FD"
-PILL_BG = "rgba(237, 244, 254, 0.88)"
-PILL_TEXT = "#1E3A63"
-
-# Borders, Dividers & Elevation
+# Permukaan & Gradasi
+BG_CANVAS = "#DCEBFE"
+BG_GRADIENT = "linear-gradient(135deg, #E3F0FF 0%, #C7E0FC 52%, #A9CEF7 100%)"
+SIDEBAR_GRADIENT = "linear-gradient(180deg, #D1E4FB 0%, #B0CFF4 100%)"
+SURFACE = "rgba(245, 250, 255, 0.92)"   # Frosted glass crisp untuk card & chart card
+SURFACE_SOLID = "#F5FAFF"
+SURFACE_ALT = "#E8F2FE"                  # Mini-stat & input box sidebar
 BORDER = "#9EC2EB"
-BORDER_UI = "#8FB6E3"
-SIDEBAR_DIVIDER = "rgba(29, 79, 150, 0.16)"
-DIVIDER_SOFT = "rgba(29, 79, 150, 0.10)"
-TRACK_BG = "rgba(29, 79, 150, 0.12)"
-GRID_COLOR = "rgba(29, 79, 150, 0.10)"
-CARD_SHADOW = "0 4px 16px rgba(17, 43, 84, 0.08)"
+BORDER_SUBTLE = "rgba(22, 62, 122, 0.10)"
+CARD_SHADOW = "0 4px 16px rgba(22, 62, 122, 0.08)"
+TRACK_BG = "#DCE9F8"                     # Empty track bullet & horizontal bar
 
-# Cool Ice-Slate Text
-TEXT_PRIMARY = BLUE_900
-TEXT_SECONDARY = "#243B5C"
-TEXT_MUTED = "#445D80"
-TEXT_ON_CANVAS_MUTED = "#243B5C"
-TEXT_SIDEBAR_CAPTION = "#314B70"
+# Tipografi
+TEXT_PRIMARY = "#0F172A"
+TEXT_SECONDARY = "#334E75"
+TEXT_MUTED = "#526B8A"
+TEXT_ON_CANVAS_MUTED = "#2B4366"
 
-# Data Viz & Active UI
-ACCENT = BLUE_600
-ACCENT_MID = BLUE_400
-ACCENT_SOFT = "#BFD8F7"
-TAB_ACTIVE = BLUE_700
-TAG_BG = BLUE_700
-TAG_HOVER = BLUE_800
+# Aksen Biru Tua & Palet Grafik (kontras teruji di atas #F0F7FF dan gradasi #BFDCFA)
+NAVY = "#163E7A"            # Tag sidebar, tab aktif, bar tertinggi (peak)
+NAVY_HOVER = "#0F2B56"      # Hover tag sidebar
+ACCENT = "#2563B8"          # Pendapatan utama / akhir pekan / Penjualan Coin
+ACCENT_WEEKDAY = "#5B8EC9"  # Bar hari biasa (3,16:1 di frosted card; 2,41:1 di raw bg)
+BAR_SLATE = "#4B6487"       # Biaya Operasional / Non-HPP (5,60:1 di frosted card)
+GREY_PARTIAL = "#7C93B0"    # Minggu parsial (W1, W5) (2,92:1 di frosted card)
+GREY_SOFT = "#DCE9F8"
+TARGET_LINE = "#334E75"     # Garis putus-putus target harian
 
-# Semantic Colors
+# Semantik Status
 MONEY = "#15803D"
 MONEY_SOFT = "#DCFCE7"
-MONEY_BORDER = "#86EFAC"
-MONEY_TEXT = "#14532D"
-
-WARN = "#B45309"
+MONEY_TEXT = "#166534"
+WARN = "#B45309"            # HPP / defisit / hari terendah / batas terlampaui
 WARN_SOFT = "#FEF3C7"
-WARN_BORDER = "#FCD34D"
-WARN_TEXT = "#78350F"
-
-BAD = "#B91C1C"
+WARN_TEXT = "#92400E"
+BAD = "#DC2626"
 BAD_SOFT = "#FEE2E2"
-BAD_BORDER = "#FCA5A5"
-BAD_TEXT = "#7F1D1D"
-
-INFO_SOFT = "#DBEAFE"
-INFO_BORDER = "#93C5FD"
-INFO_TEXT = BLUE_800
-
-NEUTRAL_SOFT = "#E2ECF8"
-NEUTRAL_BORDER = "#B8CEE8"
-NEUTRAL_TEXT = "#243B5C"
-NEUTRAL_BAR = "#526A8A"
-BAR_SLATE = "#6E8EB8"
-GREY_BAR = "#A8BDD6"
+BAD_TEXT = "#991B1B"
 
 DAY_ORDER = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 MONTH_SHORT_ID = {
@@ -136,9 +90,32 @@ REQUIRED_SHEETS = [
     "Tabel Fakta Target",
 ]
 
+HAS_CONTAINER_KEY = "key" in inspect.signature(st.container).parameters
+
+_LEGACY_CHART_CARD_CSS = (
+    ""
+    if HAS_CONTAINER_KEY
+    else f"""
+div[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .chart-card-hook),
+div[data-testid="stVerticalBlock"]:has(> .element-container .chart-card-hook) {{
+  background: {SURFACE} !important;
+  border: 1px solid {BORDER} !important;
+  border-radius: 12px !important;
+  box-shadow: {CARD_SHADOW} !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  padding: 0.95rem 1.05rem 0.65rem 1.05rem !important;
+  margin-bottom: 0.75rem !important;
+  gap: 0.25rem !important;
+}}
+"""
+)
+
 st.markdown(
     f"""<style>
-/* ---------- Kanvas utama & header ---------- */
+:root {{
+  --primary-color: {NAVY};
+}}
 .stApp {{
   background-color: {BG_CANVAS};
   background-image: {BG_GRADIENT};
@@ -153,211 +130,161 @@ st.markdown(
 .main {{
   background: transparent;
 }}
-header[data-testid="stHeader"] {{ background: transparent !important; }}
+header[data-testid="stHeader"] {{ background: transparent; }}
 
-/* ---------- Sidebar selaras gradasi biru kabut ---------- */
+/* Sidebar gradasi icy-blue */
 section[data-testid="stSidebar"] {{
-  background-color: #C1DAFA !important;
-  background-image: {SIDEBAR_GRADIENT} !important;
-  border-right: 1px solid {BORDER_UI};
-  box-shadow: 2px 0 12px rgba(17, 43, 84, 0.05);
+  background-color: #C5DCFB;
+  background-image: {SIDEBAR_GRADIENT};
+  border-right: 1px solid {BORDER};
 }}
-section[data-testid="stSidebar"] > div {{
-  padding-top: 1.15rem;
-  background: transparent !important;
-}}
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
-  background: transparent !important;
-}}
-section[data-testid="stSidebar"] hr {{
-  border-color: {SIDEBAR_DIVIDER} !important;
-  margin: 0.9rem 0;
-}}
-section[data-testid="stSidebar"] label,
-section[data-testid="stSidebar"] label p {{
-  color: {TEXT_SECONDARY} !important;
-  font-weight: 500;
-}}
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{
-  color: {TEXT_SIDEBAR_CAPTION} !important;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  font-size: 0.7rem;
-}}
+section[data-testid="stSidebar"] > div {{ padding-top: 1.15rem; }}
 
-/* File uploader sidebar */
+/* Upload dropzone & tombol sidebar */
 section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {{
-  background: {INPUT_BG} !important;
-  border: 1px dashed {BORDER_UI} !important;
+  background: rgba(245, 250, 255, 0.85) !important;
+  border: 1px dashed {BORDER} !important;
   border-radius: 10px !important;
-  color: {TEXT_SECONDARY} !important;
 }}
 section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button {{
-  background: {BLUE_50} !important;
-  border: 1px solid {BORDER_UI} !important;
-  color: {BLUE_800} !important;
-  border-radius: 8px !important;
-  font-weight: 500 !important;
-}}
-section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button:hover {{
-  background: {BLUE_100} !important;
-  border-color: {BLUE_600} !important;
-  color: {BLUE_900} !important;
-}}
-section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] span,
-section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] small {{
-  color: {TEXT_MUTED} !important;
+  background: {SURFACE_SOLID} !important;
+  border: 1px solid {BORDER} !important;
+  color: {NAVY} !important;
 }}
 
-/* Input, select, multiselect & tags (menghilangkan merah default) */
-[data-baseweb="select"] > div,
-[data-baseweb="input"] > div,
-div[data-testid="stNumberInput"] > div > div {{
-  background: {INPUT_BG} !important;
-  border-color: {BORDER_UI} !important;
+/* Input & container multiselect sidebar (ganti warm grey #F1F0EE -> ice blue) */
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+section[data-testid="stSidebar"] [data-baseweb="select"] > div,
+section[data-testid="stSidebar"] [data-baseweb="base-input"],
+section[data-testid="stSidebar"] [data-baseweb="input"] > div,
+section[data-testid="stSidebar"] [data-testid="stNumberInput"] > div > div {{
+  background-color: rgba(245, 250, 255, 0.90) !important;
+  border-color: {BORDER} !important;
   border-radius: 8px !important;
-  color: {TEXT_PRIMARY} !important;
 }}
-[data-baseweb="select"] > div:focus-within,
-[data-baseweb="input"] > div:focus-within {{
-  border-color: {BLUE_600} !important;
-  box-shadow: 0 0 0 1px {BLUE_600} !important;
-}}
-[data-baseweb="select"] input,
-[data-baseweb="input"] input {{
-  color: {TEXT_PRIMARY} !important;
-}}
-[data-baseweb="select"] input::placeholder {{
-  color: {TEXT_MUTED} !important;
-}}
-div[data-testid="stNumberInput"] button {{
-  background: {MINI_BG} !important;
-  color: {BLUE_800} !important;
-  border-color: {BORDER_UI} !important;
-}}
-div[data-testid="stNumberInput"] button:hover {{
-  background: {BLUE_200} !important;
-}}
-span[data-baseweb="tag"] {{
-  background-color: {TAG_BG} !important;
-  border: 1px solid {BLUE_800} !important;
+
+/* Tag filter sidebar: merah -> biru tua (#163E7A) */
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] span[data-baseweb="tag"],
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] div[data-baseweb="tag"],
+section[data-testid="stSidebar"] [data-baseweb="tag"],
+span[data-baseweb="tag"],
+div[data-baseweb="tag"] {{
+  background-color: {NAVY} !important;
   color: #FFFFFF !important;
   border-radius: 6px !important;
+  border: none !important;
 }}
-span[data-baseweb="tag"]:hover {{
-  background-color: {TAG_HOVER} !important;
-}}
-span[data-baseweb="tag"] span {{
+section[data-testid="stSidebar"] [data-baseweb="tag"] *,
+span[data-baseweb="tag"] *,
+div[data-baseweb="tag"] * {{
   color: #FFFFFF !important;
 }}
-span[data-baseweb="tag"] svg {{
-  fill: #E3F0FF !important;
-  color: #E3F0FF !important;
+section[data-testid="stSidebar"] [data-baseweb="tag"] svg,
+span[data-baseweb="tag"] svg,
+div[data-baseweb="tag"] svg {{
+  fill: #FFFFFF !important;
+  color: #FFFFFF !important;
+}}
+section[data-testid="stSidebar"] [data-baseweb="tag"]:hover,
+span[data-baseweb="tag"]:hover {{
+  background-color: {NAVY_HOVER} !important;
 }}
 
-/* Slider & toggle sidebar */
-section[data-testid="stSidebar"] [data-baseweb="slider"] div[role="slider"] {{
-  background-color: {BLUE_600} !important;
-  border: 2px solid #FFFFFF !important;
-  box-shadow: 0 1px 4px rgba(11, 29, 59, 0.25) !important;
-}}
-section[data-testid="stSidebar"] [data-testid="stTickBarMin"],
-section[data-testid="stSidebar"] [data-testid="stTickBarMax"],
-section[data-testid="stSidebar"] [data-testid="stThumbValue"] {{
-  color: {TEXT_SIDEBAR_CAPTION} !important;
-}}
-section[data-testid="stSidebar"] input[type="checkbox"]:checked + div {{
-  background-color: {BLUE_600} !important;
+/* Selectbox di dalam tab utama */
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div {{
+  background-color: {SURFACE} !important;
+  border-color: {BORDER} !important;
+  border-radius: 8px !important;
 }}
 
-/* Selectbox di area konten utama */
-div[data-testid="stSelectbox"] label p {{
-  color: {TEXT_SECONDARY} !important;
-  font-weight: 500;
+/* Slider sidebar selaras biru tua */
+section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
+  background-color: {NAVY} !important;
+  border-color: {NAVY} !important;
 }}
 
-/* ---------- Layout & Header ---------- */
+/* Container layout utama */
 .block-container {{
   padding: 1.15rem 1.65rem 2.2rem 1.65rem;
   max-width: 1440px;
 }}
+
+/* Header toolbar */
 .topbar {{
   display: flex; flex-wrap: wrap; justify-content: space-between;
   align-items: center; gap: 0.7rem; margin-bottom: 0.9rem;
 }}
 .topbar-title {{
-  font-size: 1.32rem; font-weight: 600; color: {TEXT_PRIMARY};
+  font-size: 1.3rem; font-weight: 600; color: {TEXT_PRIMARY};
   letter-spacing: -0.02em; line-height: 1.2; margin: 0;
 }}
-.topbar-sub {{ font-size: 0.81rem; color: {TEXT_ON_CANVAS_MUTED}; margin: 0.2rem 0 0 0; }}
+.topbar-sub {{ font-size: 0.8rem; color: {TEXT_ON_CANVAS_MUTED}; margin: 0.18rem 0 0 0; }}
 .pill-group {{ display: flex; flex-wrap: wrap; gap: 0.42rem; align-items: center; }}
 .pill {{
   display: inline-flex; align-items: center; gap: 0.35rem;
-  background: {PILL_BG}; border: 1px solid {BORDER}; border-radius: 999px;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 999px;
   padding: 0.25rem 0.68rem; font-size: 0.74rem; font-weight: 500;
-  color: {PILL_TEXT}; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: {TEXT_SECONDARY}; white-space: nowrap; font-variant-numeric: tabular-nums;
 }}
-.pill-ok {{ background: {MONEY_SOFT}; border-color: {MONEY_BORDER}; color: {MONEY_TEXT}; }}
-.pill-warn {{ background: {WARN_SOFT}; border-color: {WARN_BORDER}; color: {WARN_TEXT}; }}
+.pill-ok {{ background: {MONEY_SOFT}; border-color: #BBF7D0; color: {MONEY_TEXT}; }}
+.pill-warn {{ background: {WARN_SOFT}; border-color: #FDE68A; color: {WARN_TEXT}; }}
 .dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; }}
 
-/* ---------- Kartu frosted glass (HTML & st.container(border=True)) ---------- */
-.card,
-div[data-testid="stVerticalBlockBorderWrapper"] {{
-  background: {SURFACE_GLASS} !important;
-  border: 1px solid {BORDER} !important;
-  border-radius: 12px !important;
-  box-shadow: {CARD_SHADOW} !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}}
+/* Frosted glass card untuk HTML kustom */
 .card {{
-  padding: 0.92rem 1.05rem;
-  margin-bottom: 0.75rem;
-}}
-div[data-testid="stVerticalBlockBorderWrapper"] {{
-  padding: 0.92rem 1.05rem 0.65rem 1.05rem !important;
-  margin-bottom: 0.75rem;
-}}
-div[data-testid="stVerticalBlockBorderWrapper"] > div {{
-  background: transparent !important;
-  border: none !important;
-  gap: 0.25rem !important;
-}}
-
-.kpi-card {{
-  background: {SURFACE_GLASS};
+  background: {SURFACE};
   border: 1px solid {BORDER};
   border-radius: 12px;
   box-shadow: {CARD_SHADOW};
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 0.9rem 1rem 0.82rem 1rem;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 0.95rem 1.05rem;
+  margin-bottom: 0.75rem;
+}}
+.kpi-card {{
+  background: {SURFACE};
+  border: 1px solid {BORDER};
+  border-radius: 12px;
+  box-shadow: {CARD_SHADOW};
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 0.9rem 1rem 0.8rem 1rem;
   height: 100%;
   display: flex; flex-direction: column; justify-content: space-between;
 }}
+
+/* Frosted glass card khusus pembungkus grafik Plotly (st.container(key=...)) */
+[class*="st-key-card_"] {{
+  background: {SURFACE} !important;
+  border: 1px solid {BORDER} !important;
+  border-radius: 12px !important;
+  box-shadow: {CARD_SHADOW} !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  padding: 0.95rem 1.05rem 0.65rem 1.05rem !important;
+  margin-bottom: 0.75rem !important;
+  gap: 0.25rem !important;
+  box-sizing: border-box !important;
+}}
+{_LEGACY_CHART_CARD_CSS}
+
 .kpi-head {{ display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.42rem; }}
 .kpi-label {{ font-size: 0.77rem; font-weight: 500; color: {TEXT_MUTED}; }}
 .chip {{
   display: inline-block; padding: 0.13rem 0.48rem; border-radius: 999px;
-  font-size: 0.69rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
-  border: 1px solid transparent;
+  font-size: 0.69rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
 }}
-.chip-ok {{ background: {MONEY_SOFT}; border-color: {MONEY_BORDER}; color: {MONEY_TEXT}; }}
-.chip-warn {{ background: {WARN_SOFT}; border-color: {WARN_BORDER}; color: {WARN_TEXT}; }}
-.chip-bad {{ background: {BAD_SOFT}; border-color: {BAD_BORDER}; color: {BAD_TEXT}; }}
-.chip-info {{ background: {INFO_SOFT}; border-color: {INFO_BORDER}; color: {INFO_TEXT}; }}
-.chip-neutral {{ background: {NEUTRAL_SOFT}; border-color: {NEUTRAL_BORDER}; color: {NEUTRAL_TEXT}; }}
-
+.chip-ok {{ background: {MONEY_SOFT}; color: {MONEY_TEXT}; }}
+.chip-warn {{ background: {WARN_SOFT}; color: {WARN_TEXT}; }}
+.chip-bad {{ background: {BAD_SOFT}; color: {BAD_TEXT}; }}
+.chip-neutral {{ background: {GREY_SOFT}; color: {TEXT_SECONDARY}; }}
 .kpi-value {{
   font-size: 1.44rem; font-weight: 600; color: {TEXT_PRIMARY};
   letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums;
 }}
 .bullet-wrap {{
   position: relative; height: 6px; background: {TRACK_BG};
-  border-radius: 999px; margin: 0.62rem 0 0.42rem 0;
+  border-radius: 999px; margin: 0.62rem 0 0.4rem 0;
 }}
 .bullet-fill {{ height: 100%; border-radius: 999px; }}
 .bullet-tick {{
@@ -365,81 +292,80 @@ div[data-testid="stVerticalBlockBorderWrapper"] > div {{
   background: {TEXT_PRIMARY}; border-radius: 1px;
 }}
 .kpi-foot {{
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-  gap: 0.15rem 0.45rem;
+  display: flex; justify-content: space-between; align-items: center; gap: 0.35rem;
   font-size: 0.72rem; color: {TEXT_MUTED}; font-variant-numeric: tabular-nums;
 }}
-.kpi-foot span {{ white-space: nowrap; }}
-
 .panel-head {{
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
-  gap: 0.35rem 0.5rem; margin-bottom: 0.55rem;
+  display: flex; justify-content: space-between; align-items: baseline;
+  flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.45rem;
 }}
-.panel-title {{ font-size: 0.88rem; font-weight: 600; color: {TEXT_PRIMARY}; }}
+.panel-title {{ font-size: 0.89rem; font-weight: 600; color: {TEXT_PRIMARY}; }}
 .panel-meta {{ font-size: 0.72rem; color: {TEXT_MUTED}; font-variant-numeric: tabular-nums; }}
-
 .attn-row {{
   display: flex; justify-content: space-between; align-items: center; gap: 0.55rem;
-  padding: 0.5rem 0; border-bottom: 1px solid {DIVIDER_SOFT};
+  padding: 0.5rem 0; border-bottom: 1px solid {BORDER_SUBTLE};
 }}
 .attn-row:first-child {{ padding-top: 0.1rem; }}
 .attn-row:last-child {{ border-bottom: none; padding-bottom: 0.05rem; }}
 .attn-name {{ font-size: 0.79rem; font-weight: 500; color: {TEXT_PRIMARY}; }}
 .attn-meta {{ font-size: 0.71rem; color: {TEXT_MUTED}; font-variant-numeric: tabular-nums; }}
-
-.bar-row {{ padding: 0.44rem 0; border-bottom: 1px solid {DIVIDER_SOFT}; }}
+.bar-row {{ padding: 0.44rem 0; border-bottom: 1px solid {BORDER_SUBTLE}; }}
 .bar-row:last-child {{ border-bottom: none; padding-bottom: 0.05rem; }}
 .bar-row-top {{ display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.28rem; }}
 .bar-name {{ font-size: 0.79rem; font-weight: 500; color: {TEXT_PRIMARY}; }}
 .bar-val {{ font-size: 0.78rem; font-weight: 500; color: {TEXT_PRIMARY}; font-variant-numeric: tabular-nums; white-space: nowrap; }}
 .bar-track {{ width: 100%; height: 4px; background: {TRACK_BG}; border-radius: 999px; overflow: hidden; }}
 .bar-fill {{ height: 100%; border-radius: 999px; }}
-
 .mini-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }}
-.mini-stat {{ background: {MINI_BG}; border: 1px solid {BORDER}; border-radius: 8px; padding: 0.55rem 0.7rem; }}
-.mini-stat-label {{ font-size: 0.7rem; color: #385275; font-weight: 500; }}
+.mini-stat {{ background: {SURFACE_ALT}; border: 1px solid #C5DCF5; border-radius: 8px; padding: 0.55rem 0.7rem; }}
+.mini-stat-label {{ font-size: 0.7rem; color: {TEXT_MUTED}; }}
 .mini-stat-val {{ font-size: 0.94rem; font-weight: 600; color: {TEXT_PRIMARY}; font-variant-numeric: tabular-nums; margin-top: 0.1rem; }}
+.brand-box {{ padding-bottom: 0.8rem; margin-bottom: 0.8rem; border-bottom: 1px solid {BORDER}; }}
+.brand-name {{ font-size: 0.98rem; font-weight: 600; color: {TEXT_PRIMARY}; letter-spacing: -0.01em; }}
+.brand-sub {{ font-size: 0.73rem; color: {TEXT_MUTED}; margin-top: 0.1rem; }}
 
-.brand-box {{ padding-bottom: 0.8rem; margin-bottom: 0.8rem; border-bottom: 1px solid {SIDEBAR_DIVIDER}; }}
-.brand-name {{ font-size: 1rem; font-weight: 600; color: {TEXT_PRIMARY}; letter-spacing: -0.01em; }}
-.brand-sub {{ font-size: 0.73rem; color: {TEXT_SIDEBAR_CAPTION}; margin-top: 0.1rem; }}
-
-/* ---------- Tabs (override kuat agar tidak merah default) ---------- */
+/* Tab navigasi: teks aktif & garis bawah -> biru tua (#163E7A) */
+div[data-testid="stTabs"] [role="tablist"],
 div[data-testid="stTabs"] [data-baseweb="tab-list"] {{
-  border-bottom: 1px solid {SIDEBAR_DIVIDER} !important;
-  gap: 0.2rem;
+  border-bottom: 1px solid rgba(22, 62, 122, 0.18) !important;
+  gap: 0.4rem;
 }}
-div[data-testid="stTabs"] button[data-baseweb="tab"] {{
-  font-size: 0.83rem !important;
+div[data-testid="stTabs"] button[role="tab"],
+div[data-testid="stTabs"] button[data-baseweb="tab"],
+div[data-testid="stTabs"] button {{
+  font-size: 0.84rem !important;
   font-weight: 500 !important;
   color: {TEXT_ON_CANVAS_MUTED} !important;
-  padding: 0.44rem 0.9rem !important;
-  background: transparent !important;
+  padding: 0.42rem 0.85rem !important;
+  border-bottom: 2.5px solid transparent !important;
 }}
-div[data-testid="stTabs"] button[data-baseweb="tab"] p {{
+div[data-testid="stTabs"] button p {{
   color: {TEXT_ON_CANVAS_MUTED} !important;
 }}
-div[data-testid="stTabs"] button[data-baseweb="tab"]:hover,
-div[data-testid="stTabs"] button[data-baseweb="tab"]:hover p {{
-  color: {BLUE_800} !important;
-}}
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
 div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"],
-div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p {{
-  color: {TAB_ACTIVE} !important;
+div[data-testid="stTabs"] button[aria-selected="true"] {{
+  color: {NAVY} !important;
+  font-weight: 600 !important;
+  border-bottom: 2.5px solid {NAVY} !important;
+}}
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] *,
+div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] *,
+div[data-testid="stTabs"] button[aria-selected="true"] p {{
+  color: {NAVY} !important;
   font-weight: 600 !important;
 }}
 div[data-testid="stTabs"] [data-baseweb="tab-highlight"] {{
-  background-color: {TAB_ACTIVE} !important;
+  background-color: {NAVY} !important;
   height: 2.5px !important;
-  border-radius: 2px;
 }}
 
-/* ---------- Tabel DataFrame ---------- */
+/* Tabel dataframe */
 div[data-testid="stDataFrame"] {{
-  background: {SURFACE_GLASS} !important;
-  border: 1px solid {BORDER} !important;
-  border-radius: 12px !important;
-  box-shadow: {CARD_SHADOW} !important;
+  background: {SURFACE};
+  border: 1px solid {BORDER};
+  border-radius: 12px;
+  box-shadow: {CARD_SHADOW};
   overflow: hidden;
 }}
 
@@ -455,6 +381,13 @@ div[data-testid="stDataFrame"] {{
 # ==============================================================================
 # 2. UTILITAS FORMAT & KOMPONEN UI
 # ==============================================================================
+def chart_card(key: str):
+    """Pembungkus card frosted glass untuk grafik Plotly yang tahan perubahan versi Streamlit."""
+    if HAS_CONTAINER_KEY:
+        return st.container(key=key)
+    return st.container()
+
+
 def esc(text: object) -> str:
     return html.escape(str(text))
 
@@ -579,41 +512,29 @@ def render_attention_list(items: List[Dict[str, str]]) -> str:
 def style_plotly(fig: go.Figure, height: int = 275, show_legend: bool = False) -> go.Figure:
     fig.update_layout(
         height=height,
-        margin=dict(l=6, r=8, t=12, b=24),
+        margin=dict(l=6, r=10, t=10, b=24),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(
-            size=11,
-            color=TEXT_SECONDARY,
-            family="-apple-system, BlinkMacSystemFont, Inter, Segoe UI, sans-serif",
-        ),
+        font=dict(size=11, color=TEXT_SECONDARY, family="-apple-system, BlinkMacSystemFont, Inter, Segoe UI, sans-serif"),
         showlegend=show_legend,
         legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1,
-            font=dict(size=11, color=TEXT_SECONDARY),
+            orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
+            font=dict(size=10.5, color=TEXT_SECONDARY), bgcolor="rgba(0,0,0,0)",
         ),
-        hoverlabel=dict(
-            bgcolor=TEXT_PRIMARY,
-            bordercolor=TEXT_PRIMARY,
-            font=dict(color="#FFFFFF", size=12),
-        ),
+        hoverlabel=dict(bgcolor=TEXT_PRIMARY, bordercolor=TEXT_PRIMARY, font=dict(color="#FFFFFF", size=12)),
         bargap=0.28,
     )
     fig.update_xaxes(
         showgrid=False,
-        linecolor=BORDER,
-        tickfont=dict(color=TEXT_MUTED, size=10.5),
+        linecolor="rgba(22, 62, 122, 0.22)",
+        tickfont=dict(color=TEXT_SECONDARY, size=10.5),
     )
     fig.update_yaxes(
         showgrid=True,
-        gridcolor=GRID_COLOR,
+        gridcolor="rgba(22, 62, 122, 0.12)",
         zeroline=False,
         linecolor="rgba(0,0,0,0)",
-        tickfont=dict(color=TEXT_MUTED, size=10.5),
+        tickfont=dict(color=TEXT_SECONDARY, size=10.5),
     )
     return fig
 
@@ -881,7 +802,7 @@ with st.sidebar:
 
     st.divider()
     st.markdown(
-        f'<div style="font-size:0.72rem;color:{TEXT_SIDEBAR_CAPTION};line-height:1.5;">'
+        f'<div style="font-size:0.72rem;color:{TEXT_MUTED};line-height:1.45;">'
         f'<b>Sumber:</b> {esc(source_label)}<br>'
         f'<b>Baris fakta:</b> {len(dm_raw)} tx · {total_days_all} hari<br>'
         f'<b>Mode K133:</b> {"Simulasi non-op" if reclassify_k133 else "Sesuai Lap Keu"}'
@@ -1015,11 +936,11 @@ with tab_overview:
 
     col_main, col_attn = st.columns([2.05, 1.0], gap="medium")
     with col_main:
-        with st.container(border=True):
+        with chart_card("card_daily"):
             daily_target = target_monthly / total_days_all if total_days_all > 0 else 0
             avg_daily = float(daily_df["Pendapatan"].mean())
             st.markdown(
-                f'<div class="panel-head">'
+                f'<div class="panel-head chart-card-hook">'
                 f'<span class="panel-title">Pendapatan Harian</span>'
                 f'<span class="panel-meta">Rata-rata {fmt_rp(avg_daily)} · Target/hari {fmt_rp(daily_target)}</span>'
                 f'</div>',
@@ -1027,8 +948,8 @@ with tab_overview:
             )
             p_max = float(daily_df["Pendapatan"].max())
             bar_cols = [
-                ACCENT if (row["Pendapatan"] == p_max and p_max > 0)
-                else (ACCENT_MID if row["Hari"] in ("Sabtu", "Minggu") else ACCENT_SOFT)
+                NAVY if (row["Pendapatan"] == p_max and p_max > 0)
+                else (ACCENT if row["Hari"] in ("Sabtu", "Minggu") else ACCENT_WEEKDAY)
                 for _, row in daily_df.iterrows()
             ]
             fig_d = go.Figure()
@@ -1037,6 +958,7 @@ with tab_overview:
                 y=daily_df["Pendapatan"],
                 marker_color=bar_cols,
                 marker_line_width=0,
+                showlegend=False,
                 customdata=list(zip(daily_df["Tanggal_Label"], daily_df["Hari"], daily_df["Biaya_Op"], daily_df["Net_Op"])),
                 hovertemplate="<b>%{customdata[0]} (%{customdata[1]})</b><br>Pendapatan: Rp%{y:,.0f}<br>Biaya Op: Rp%{customdata[2]:,.0f}<br>Net Op: Rp%{customdata[3]:,.0f}<extra></extra>",
             )
@@ -1044,14 +966,20 @@ with tab_overview:
                 x=daily_df["Tanggal"],
                 y=[daily_target] * len(daily_df),
                 mode="lines",
-                line=dict(color=TEXT_MUTED, width=1.4, dash="dash"),
+                line=dict(color=TARGET_LINE, width=1.6, dash="dash"),
+                showlegend=False,
                 hovertemplate="Target/hari: Rp%{y:,.0f}<extra></extra>",
             )
-            ymd = max(p_max, daily_target) * 1.12
+            for lbl, col in [("Hari kerja", ACCENT_WEEKDAY), ("Akhir pekan", ACCENT), ("Tertinggi", NAVY)]:
+                fig_d.add_bar(
+                    x=[None], y=[None], name=lbl,
+                    marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
+                )
+            ymd = max(p_max, daily_target) * 1.15
             tvd, tld = make_rp_ticks(ymd, 4)
             fig_d.update_yaxes(tickvals=tvd, ticktext=tld, range=[0, ymd])
             fig_d.update_xaxes(tickformat="%d", dtick=86400000 * (2 if selected_days > 14 else 1))
-            st.plotly_chart(style_plotly(fig_d, height=265), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_d, height=275, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     with col_attn:
         attn: List[Dict[str, str]] = []
@@ -1072,7 +1000,7 @@ with tab_overview:
                 "title": "K133 · PENGELOLA 8%",
                 "meta": f"{fmt_rp(k133['Nominal_Keluar'].sum())} · Temporary",
                 "badge": "Simulasi non-op" if reclassify_k133 else "Cek owner",
-                "kind": "info" if reclassify_k133 else "warn",
+                "kind": "neutral" if reclassify_k133 else "warn",
             })
         ll = dm_filt[dm_filt["Nama Klasifikasi"] == "Penjualan Lain-Lain"]
         if not ll.empty:
@@ -1102,7 +1030,7 @@ with tab_overview:
                 "value": f"{fmt_rp(r['Nominal'])} · {fmt_pct(r['Nominal'] / tot_b if tot_b > 0 else 0)}",
                 "sub": f"{int(r['Tx'])} tx",
                 "pct_bar": (r["Nominal"] / tot_b * 100.0) if tot_b > 0 else 0.0,
-                "color": WARN if (tot_b > 0 and r["Nominal"] / tot_b > 0.40) else NEUTRAL_BAR,
+                "color": WARN if (tot_b > 0 and r["Nominal"] / tot_b > 0.40) else BAR_SLATE,
                 "chip_text": "Dominan" if (tot_b > 0 and r["Nominal"] / tot_b > 0.40) else "",
                 "chip_kind": "warn",
             }
@@ -1128,7 +1056,7 @@ with tab_overview:
                 "value": f"{fmt_rp(rev_grp.get(name, 0))} · {fmt_pct(rev_grp.get(name, 0) / tot_p if tot_p > 0 else 0)}" if rev_grp.get(name, 0) > 0 else "Rp0 · 0%",
                 "sub": f"{int(rev_tx.get(name, 0))} tx",
                 "pct_bar": (rev_grp.get(name, 0) / tot_p * 100.0) if tot_p > 0 else 0.0,
-                "color": ACCENT if name == "Penjualan Coin" else (ACCENT_MID if rev_grp.get(name, 0) > 0 else GREY_BAR),
+                "color": NAVY if name == "Penjualan Coin" else (ACCENT_WEEKDAY if rev_grp.get(name, 0) > 0 else GREY_PARTIAL),
             }
             for name in rev_master
         ]
@@ -1174,47 +1102,59 @@ with tab_rev:
     st.markdown('<div style="height:0.7rem;"></div>', unsafe_allow_html=True)
     cv1, cv2 = st.columns([1.2, 1.0], gap="medium")
     with cv1:
-        with st.container(border=True):
+        with chart_card("card_weekly"):
             st.markdown(
-                '<div class="panel-head"><span class="panel-title">Pendapatan vs Biaya per Minggu</span>'
-                '<span class="panel-meta">Abu-abu biru = minggu parsial</span></div>',
+                '<div class="panel-head chart-card-hook">'
+                '<span class="panel-title">Pendapatan vs Biaya per Minggu</span>'
+                '<span class="panel-meta">Abu-abu biru = minggu parsial · Amber = defisit</span>'
+                '</div>',
                 unsafe_allow_html=True,
             )
             fig_w = go.Figure()
             fig_w.add_bar(
                 x=weekly_df["Minggu"], y=weekly_df["Pendapatan"], name="Pendapatan",
-                marker_color=[ACCENT if ok else GREY_BAR for ok in weekly_df["Lengkap"]],
+                marker_color=[ACCENT if ok else GREY_PARTIAL for ok in weekly_df["Lengkap"]],
+                marker_line_width=0, showlegend=False,
                 customdata=list(zip(weekly_df["Rentang"], weekly_df["Status_Minggu"], weekly_df["Surplus_Op"])),
                 hovertemplate="<b>%{x} · %{customdata[0]}</b> (%{customdata[1]})<br>Pendapatan: Rp%{y:,.0f}<br>Surplus Op: Rp%{customdata[2]:,.0f}<extra></extra>",
             )
             fig_w.add_bar(
                 x=weekly_df["Minggu"], y=weekly_df["Biaya_Op"], name="Biaya Op",
                 marker_color=[WARN if r["Surplus_Op"] < 0 else BAR_SLATE for _, r in weekly_df.iterrows()],
+                marker_line_width=0, showlegend=False,
                 hovertemplate="<b>%{x}</b><br>Biaya Op: Rp%{y:,.0f}<extra></extra>",
             )
-            ymw = max(float(weekly_df["Pendapatan"].max()), float(weekly_df["Biaya_Op"].max())) * 1.15
+            for lbl, col in [("Pendapatan", ACCENT), ("Biaya Op", BAR_SLATE), ("Parsial", GREY_PARTIAL), ("Defisit", WARN)]:
+                fig_w.add_bar(
+                    x=[None], y=[None], name=lbl,
+                    marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
+                )
+            ymw = max(float(weekly_df["Pendapatan"].max()), float(weekly_df["Biaya_Op"].max())) * 1.18
             tv, tl = make_rp_ticks(ymw, 4)
             fig_w.update_yaxes(tickvals=tv, ticktext=tl, range=[0, ymw])
             fig_w.update_layout(barmode="group")
-            st.plotly_chart(style_plotly(fig_w, height=270, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_w, height=275, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     with cv2:
-        with st.container(border=True):
+        with chart_card("card_dow"):
             st.markdown(
-                '<div class="panel-head"><span class="panel-title">Pola Rata-rata per Hari</span>'
-                '<span class="panel-meta">Biru = tertinggi · Amber = terendah</span></div>',
+                '<div class="panel-head chart-card-hook">'
+                '<span class="panel-title">Pola Rata-rata per Hari</span>'
+                '<span class="panel-meta">Biru tua = tertinggi · Amber = terendah</span>'
+                '</div>',
                 unsafe_allow_html=True,
             )
             dmax, dmin = float(dow["Rata"].max()), float(dow["Rata"].min())
             fig_dow = go.Figure(go.Bar(
                 x=dow["Hari"], y=dow["Rata"],
-                marker_color=[ACCENT if v == dmax else (WARN if v == dmin else ACCENT_SOFT) for v in dow["Rata"]],
+                marker_color=[NAVY if v == dmax else (WARN if v == dmin else ACCENT_WEEKDAY) for v in dow["Rata"]],
+                marker_line_width=0,
                 customdata=list(zip(dow["N"], dow["Total"])),
                 hovertemplate="<b>%{x}</b> (%{customdata[0]} hari)<br>Rata-rata: Rp%{y:,.0f}<br>Total: Rp%{customdata[1]:,.0f}<extra></extra>",
             ))
             tv2, tl2 = make_rp_ticks(dmax * 1.15, 4)
             fig_dow.update_yaxes(tickvals=tv2, ticktext=tl2, range=[0, dmax * 1.15])
-            st.plotly_chart(style_plotly(fig_dow, height=270), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_dow, height=275), use_container_width=True, config={"displayModeBar": False})
 
     wk_disp = weekly_df[["Minggu", "Rentang", "Status_Minggu", "Pendapatan", "Biaya_Op", "HPP", "Surplus_Op", "Rasio_Biaya", "Rasio_HPP", "Margin", "WoW"]].copy()
     for col in ["Pendapatan", "Biaya_Op", "HPP", "Surplus_Op"]:
@@ -1260,25 +1200,34 @@ with tab_cost:
         sel_cat = st.selectbox("Telusuri kategori biaya", ["Semua Kategori"] + sorted(biaya_only["Kategori"].dropna().unique().tolist()))
         sub_b = biaya_only if sel_cat == "Semua Kategori" else biaya_only[biaya_only["Kategori"] == sel_cat]
         top_k = sub_b.groupby(["Nama Klasifikasi", "Kategori"], as_index=False).agg(Nominal=("Nominal_Keluar", "sum"), Tx=("Kas_ID", "count")).sort_values("Nominal", ascending=False).head(10)
-        with st.container(border=True):
+        with chart_card("card_top_cost"):
             st.markdown(
-                f'<div class="panel-head"><span class="panel-title">Top Klasifikasi Biaya</span>'
-                f'<span class="panel-meta">{esc(sel_cat)} · {fmt_rp(sub_b["Nominal_Keluar"].sum())}</span></div>',
+                f'<div class="panel-head chart-card-hook">'
+                f'<span class="panel-title">Top Klasifikasi Biaya</span>'
+                f'<span class="panel-meta">{esc(sel_cat)} · {fmt_rp(sub_b["Nominal_Keluar"].sum())}</span>'
+                f'</div>',
                 unsafe_allow_html=True,
             )
-            fig_bk = go.Figure(go.Bar(
+            fig_bk = go.Figure()
+            fig_bk.add_bar(
                 y=top_k["Nama Klasifikasi"][::-1],
                 x=top_k["Nominal"][::-1],
                 orientation="h",
                 marker_color=[WARN if k == "HPP" else BAR_SLATE for k in top_k["Kategori"][::-1]],
+                marker_line_width=0, showlegend=False,
                 customdata=list(zip(top_k["Kategori"][::-1], top_k["Tx"][::-1])),
                 hovertemplate="<b>%{y}</b> (%{customdata[0]})<br>Total: Rp%{x:,.0f}<br>Frekuensi: %{customdata[1]} tx<extra></extra>",
-            ))
+            )
+            for lbl, col in [("HPP", WARN), ("Non-HPP", BAR_SLATE)]:
+                fig_bk.add_bar(
+                    x=[None], y=[None], orientation="h", name=lbl,
+                    marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
+                )
             xmb = float(top_k["Nominal"].max()) * 1.18 if not top_k.empty else 1.0
             tvb, tlb = make_rp_ticks(xmb, 4)
-            fig_bk.update_xaxes(tickvals=tvb, ticktext=tlb, range=[0, xmb], showgrid=True, gridcolor=GRID_COLOR)
+            fig_bk.update_xaxes(tickvals=tvb, ticktext=tlb, range=[0, xmb], showgrid=True, gridcolor="rgba(22, 62, 122, 0.12)")
             fig_bk.update_yaxes(showgrid=False)
-            st.plotly_chart(style_plotly(fig_bk, height=275), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_bk, height=295, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     if len(biaya_only) >= 4:
         q1, q3 = float(biaya_only["Nominal_Keluar"].quantile(0.25)), float(biaya_only["Nominal_Keluar"].quantile(0.75))
