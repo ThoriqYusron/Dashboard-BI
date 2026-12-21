@@ -1,16 +1,6 @@
 """
 Han's Laundry - Business Intelligence Dashboard (Streamlit)
 -----------------------------------------------------------
-Design system : dashboard-design + visual-hierarchy + typography-scale
-Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
-
-Revisi akhir:
-  - Perbaikan perataan batang grafik terhadap label sumbu X (mengganti trace
-    legend dummy dari add_bar ke add_scatter marker kotak agar barmode="group"
-    tidak menyisakan slot kosong).
-  - Penamaan bersih: HPP, Rincian HPP, dan Rincian Biaya Operasional.
-  - Perataan tinggi kartu kiri-kanan presisi.
-
 Data source : 'Data Warehouse Laundry Hans.xlsx' (dibaca langsung tanpa modifikasi Excel).
 """
 
@@ -962,8 +952,7 @@ with st.sidebar:
     st.markdown(
         f'<div style="font-size:0.72rem;color:{TEXT_MUTED};line-height:1.45;">'
         f'<b>Sumber:</b> {esc(source_label)}<br>'
-        f'<b>Data:</b> {len(dm_raw)} transaksi | {total_days_all} hari<br>'
-        f'<b>Mode K133:</b> {"Simulasi non-op" if reclassify_k133 else "Sesuai laporan keuangan"}'
+        f'<b>Data:</b> {len(dm_raw)} transaksi | {total_days_all} hari'
         f'</div>',
         unsafe_allow_html=True,
     )
