@@ -7,7 +7,7 @@ Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan s
 Revisi akhir:
   - Perataan tinggi kartu kiri-kanan presisi (menggunakan !important + min-height/height/max-height):
       * Tab 1 Atas  : Pendapatan Harian & Perlu Perhatian         -> 420px (plot height 336px)
-      * Tab 1 Bawah : Komposisi Biaya & Sumber Pendapatan/Akun    -> 396px
+      * Tab 1 Bawah : Rincian Biaya Operasional & Sumber Pendapatan/Akun    -> 396px
       * Tab 2       : Pendapatan Mingguan & Pola Rata-rata Harian -> 420px (plot height 336px)
       * Tab 3       : Rincian HPP & Top Klasifikasi Biaya         -> 508px (plot height 366px)
     Pada layar mobile (<=768px), tinggi otomatis kembali fleksibel (height: auto).
