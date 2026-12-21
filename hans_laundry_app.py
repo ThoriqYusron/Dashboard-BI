@@ -420,7 +420,7 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   font-variant-numeric: tabular-nums; line-height: 1.3;
 }}
 
-/* Baris Progress & Komposisi */
+/* Baris Progress */
 .bar-row {{ padding: 0.46rem 0; border-bottom: 1px solid {BORDER_SUBTLE}; }}
 .bar-row:first-child {{ padding-top: 0.1rem; }}
 .bar-row:last-child {{ border-bottom: none; padding-bottom: 0.05rem; }}
@@ -1047,7 +1047,7 @@ with tab_overview:
     ), unsafe_allow_html=True)
     h_scale = max(th_hpp * 1.4, rh, 0.01)
     c3.markdown(render_kpi_bullet(
-        "HPP (Bahan & Energi)", fmt_rp(kpi["hpp"]), fmt_pct(rh), h_kind,
+        "HPP", fmt_rp(kpi["hpp"]), fmt_pct(rh), h_kind,
         min(100.0, (rh / h_scale) * 100.0), (th_hpp / h_scale) * 100.0, h_col,
         f"≤ {int(th_hpp * 100)}% | {fmt_pct(porsi_hpp)} biaya",
         f"sisa {fmt_rp_compact(h_diff)}" if h_diff >= 0 else f"lewat {fmt_rp_compact(abs(h_diff))}",
@@ -1198,7 +1198,7 @@ with tab_overview:
         ]
         st.markdown(
             f'<div class="card card-pair-low">'
-            f'<div class="panel-head"><span class="panel-title">Komposisi Biaya Operasional</span>'
+            f'<div class="panel-head"><span class="panel-title">Rincian Biaya Operasional</span>'
             f'<span class="panel-meta">Total {fmt_rp(tot_b)}</span></div>'
             f'<div class="card-body">{render_share_rows(cat_rows)}</div>'
             f'</div>',
@@ -1366,7 +1366,7 @@ with tab_cost:
             for _, r in hpp_grp.iterrows()
         ]
         st.markdown(
-            f'<div class="card card-hpp"><div class="panel-head"><span class="panel-title">Rincian HPP (Bahan &amp; Energi)</span>'
+            f'<div class="card card-hpp"><div class="panel-head"><span class="panel-title">Rincian HPP</span>'
             f'<span class="panel-meta">Total {fmt_rp(hpp_tot)} | {fmt_pct(kpi["rasio_hpp"])} omset</span></div>'
             f'<div class="card-body">{render_share_rows(hpp_rows)}</div></div>',
             unsafe_allow_html=True,
