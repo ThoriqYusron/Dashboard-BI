@@ -5,8 +5,9 @@ Design system : dashboard-design (quiet, wordless, honest, goal beside the numbe
 Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
 
 Tokens:
-  canvas  #F5F6F8 | surface #FFFFFF | border  #E5E7EB | text #0F172A | muted #64748B
-  accent  #3E63DD | money   #15803D | warn    #B45309 | bad  #DC2626 | grey  #CBD5E1
+  canvas  gradasi biru (#E3F0FF -> #C7E0FC -> #A9CEF7) | sidebar (#FFFFFF -> #F2F7FE)
+  surface #FFFFFF | border #CFE0F5 | text #0F172A | muted #64748B | canvas-muted #334155
+  accent  #3E63DD | tab-active #1E40AF | money #15803D | warn #B45309 | bad #DC2626 | grey #CBD5E1
 
 Problem rules (sumber: sheet 'Kebutuhan BI' - Staging Laundry Hans.xlsx):
   - Pencapaian target < 100%            -> Perlu perhatian (amber)
@@ -40,14 +41,19 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-BG_CANVAS = "#F5F6F8"
+BG_CANVAS = "#DCEBFE"
+BG_GRADIENT = "linear-gradient(135deg, #E3F0FF 0%, #C7E0FC 52%, #A9CEF7 100%)"
+SIDEBAR_GRADIENT = "linear-gradient(180deg, #FFFFFF 0%, #F2F7FE 100%)"
 SURFACE = "#FFFFFF"
-BORDER = "#E5E7EB"
+BORDER = "#CFE0F5"
+CARD_SHADOW = "0 2px 10px rgba(30, 58, 138, 0.06)"
 TEXT_PRIMARY = "#0F172A"
 TEXT_SECONDARY = "#475569"
 TEXT_MUTED = "#64748B"
+TEXT_ON_CANVAS_MUTED = "#334155"
 
 ACCENT = "#3E63DD"       # Pendapatan / Penjualan Coin
+TAB_ACTIVE = "#1E40AF"   # Teks & garis bawah tab aktif di atas gradasi biru
 ACCENT_SOFT = "#DCE5FB"  # Bar hari kerja biasa
 ACCENT_MID = "#93B4F5"   # Bar akhir pekan / seri kedua
 MONEY = "#15803D"        # Surplus / tervalidasi
@@ -80,13 +86,22 @@ st.markdown(
     f"""<style>
 .stApp {{
   background-color: {BG_CANVAS};
+  background-image: {BG_GRADIENT};
+  background-attachment: fixed;
+  background-size: cover;
   color: {TEXT_PRIMARY};
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
 }}
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+.main {{
+  background: transparent;
+}}
 header[data-testid="stHeader"] {{ background: transparent; }}
 section[data-testid="stSidebar"] {{
-  background-color: {SURFACE};
+  background-color: #FFFFFF;
+  background-image: {SIDEBAR_GRADIENT};
   border-right: 1px solid {BORDER};
 }}
 section[data-testid="stSidebar"] > div {{ padding-top: 1.15rem; }}
@@ -102,7 +117,7 @@ section[data-testid="stSidebar"] > div {{ padding-top: 1.15rem; }}
   font-size: 1.3rem; font-weight: 600; color: {TEXT_PRIMARY};
   letter-spacing: -0.02em; line-height: 1.2; margin: 0;
 }}
-.topbar-sub {{ font-size: 0.8rem; color: {TEXT_MUTED}; margin: 0.18rem 0 0 0; }}
+.topbar-sub {{ font-size: 0.8rem; color: {TEXT_ON_CANVAS_MUTED}; margin: 0.18rem 0 0 0; }}
 .pill-group {{ display: flex; flex-wrap: wrap; gap: 0.42rem; align-items: center; }}
 .pill {{
   display: inline-flex; align-items: center; gap: 0.35rem;
@@ -115,10 +130,12 @@ section[data-testid="stSidebar"] > div {{ padding-top: 1.15rem; }}
 .dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; }}
 .card {{
   background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px;
+  box-shadow: {CARD_SHADOW};
   padding: 0.9rem 1.05rem; margin-bottom: 0.75rem;
 }}
 .kpi-card {{
   background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px;
+  box-shadow: {CARD_SHADOW};
   padding: 0.9rem 1rem 0.8rem 1rem; height: 100%;
   display: flex; flex-direction: column; justify-content: space-between;
 }}
@@ -177,10 +194,19 @@ section[data-testid="stSidebar"] > div {{ padding-top: 1.15rem; }}
 .brand-box {{ padding-bottom: 0.8rem; margin-bottom: 0.8rem; border-bottom: 1px solid {BORDER}; }}
 .brand-name {{ font-size: 0.98rem; font-weight: 600; color: {TEXT_PRIMARY}; letter-spacing: -0.01em; }}
 .brand-sub {{ font-size: 0.73rem; color: {TEXT_MUTED}; margin-top: 0.1rem; }}
-div[data-testid="stTabs"] button {{ font-size: 0.83rem; font-weight: 500; color: {TEXT_MUTED}; padding: 0.42rem 0.85rem; }}
-div[data-testid="stTabs"] button[aria-selected="true"] {{ color: {ACCENT}; font-weight: 600; }}
-div[data-testid="stTabs"] [data-baseweb="tab-highlight"] {{ background-color: {ACCENT}; }}
-div[data-testid="stDataFrame"] {{ border: 1px solid {BORDER}; border-radius: 10px; overflow: hidden; }}
+div[data-testid="stTabs"] [data-baseweb="tab-list"] {{ border-bottom: 1px solid rgba(30, 64, 175, 0.16); }}
+div[data-testid="stTabs"] button {{ font-size: 0.83rem; font-weight: 500; color: {TEXT_ON_CANVAS_MUTED}; padding: 0.42rem 0.85rem; }}
+div[data-testid="stTabs"] button p {{ color: {TEXT_ON_CANVAS_MUTED}; }}
+div[data-testid="stTabs"] button[aria-selected="true"] {{ color: {TAB_ACTIVE}; font-weight: 600; }}
+div[data-testid="stTabs"] button[aria-selected="true"] p {{ color: {TAB_ACTIVE}; font-weight: 600; }}
+div[data-testid="stTabs"] [data-baseweb="tab-highlight"] {{ background-color: {TAB_ACTIVE}; }}
+div[data-testid="stDataFrame"] {{
+  background: {SURFACE};
+  border: 1px solid {BORDER};
+  border-radius: 10px;
+  box-shadow: {CARD_SHADOW};
+  overflow: hidden;
+}}
 @media (max-width: 768px) {{
   .block-container {{ padding: 0.8rem 0.85rem 1.8rem 0.85rem; }}
   .kpi-value {{ font-size: 1.22rem; }}
@@ -996,4 +1022,3 @@ with tab_cost:
             od["Nominal_Keluar"] = od["Nominal_Keluar"].apply(fmt_rp)
             od.columns = ["Kas ID", "Tanggal", "Kategori", "Klasifikasi", "Keterangan", "Nominal"]
             st.dataframe(od, use_container_width=True, hide_index=True)
-
