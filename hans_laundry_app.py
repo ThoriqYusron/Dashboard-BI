@@ -1,21 +1,16 @@
 """
 Han's Laundry — Business Intelligence Dashboard (Streamlit)
 -----------------------------------------------------------
-Design system : dashboard-design (quiet, wordless, honest, goal beside the number)
+Design system : dashboard-design + visual-hierarchy + typography-scale
 Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
 
-Revisi visual (biru tua, kontras grafik, konsistensi & kesiapan deploy GitHub):
-  - Tag filter sidebar, tab aktif & toggle aktif -> Biru tua (#163E7A), selaras dengan tema
-    gradasi biru (lengkapi dengan .streamlit/config.toml agar native theme Streamlit ikut berubah).
-  - Card pembungkus grafik memakai helper chart_card(key) berbasis st.container(key=...)
-    (dengan fallback :has() untuk Streamlit < 1.39), sehingga tidak bergantung pada
-    data-testid="stVerticalBlockBorderWrapper".
-  - Perbaikan bug bullet KPI Pendapatan: saat pencapaian 96,1%–99,9%, batang sebelumnya
-    melewati garis tick target (96%). Kini fill & tick memakai skala yang sama.
-  - Perbaikan margin atas Plotly saat legenda horizontal aktif (t=34), penyelarasan
-    tinggi kartu, dan penempatan selectbox Tab "Biaya & HPP" ke dalam card grafik.
-  - Perbaikan caching UploadedFile (via bytes/BytesIO) dan pencarian path Excel relatif
-    terhadap lokasi script agar aman saat deploy di GitHub / Streamlit Cloud.
+Perbaikan tata letak & tipografi:
+  - Modular type scale rapi: KPI value 23–24px bold (tabular), section title 15px semibold,
+    body/item 13px medium, metadata/footer 11.5px muted dengan line-height & letter-spacing konsisten.
+  - Perbaikan overlap judul "Top Klasifikasi Biaya" & "Filter kategori" dengan selectbox di Tab 3.
+  - Perbaikan wrapping 2 baris di footer 4 KPI Card agar posisi bullet bar & baseline selalu sejajar.
+  - Badge/chip di "Perlu Perhatian" diberi flex-shrink: 0 agar teks kiri lebih lega & tidak sempit.
+  - Penyelarasan tinggi kartu kiri-kanan di Tab 1, Tab 2, dan Tab 3 (responsif di layar mobile).
 
 Data source : 'Data Warehouse Laundry Hans.xlsx' (dibaca langsung tanpa modifikasi Excel).
 """
@@ -44,7 +39,7 @@ st.set_page_config(
 BG_CANVAS = "#DCEBFE"
 BG_GRADIENT = "linear-gradient(135deg, #E3F0FF 0%, #C7E0FC 52%, #A9CEF7 100%)"
 SIDEBAR_GRADIENT = "linear-gradient(180deg, #D1E4FB 0%, #B0CFF4 100%)"
-SURFACE = "rgba(245, 250, 255, 0.92)"   # Frosted glass crisp untuk card & chart card
+SURFACE = "rgba(245, 250, 255, 0.94)"   # Frosted glass crisp untuk card & chart card
 SURFACE_SOLID = "#F5FAFF"
 SURFACE_ALT = "#E8F2FE"                  # Mini-stat & input box sidebar
 BORDER = "#9EC2EB"
@@ -58,21 +53,21 @@ TEXT_SECONDARY = "#334E75"
 TEXT_MUTED = "#526B8A"
 TEXT_ON_CANVAS_MUTED = "#2B4366"
 
-# Aksen Biru Tua & Palet Grafik (kontras teruji di atas #F0F7FF dan gradasi #BFDCFA)
-NAVY = "#163E7A"            # Tag sidebar, tab aktif, bar tertinggi (peak)
-NAVY_HOVER = "#0F2B56"      # Hover tag sidebar
-ACCENT = "#2563B8"          # Pendapatan utama / akhir pekan / Penjualan Coin
-ACCENT_WEEKDAY = "#5B8EC9"  # Bar hari biasa
-BAR_SLATE = "#4B6487"       # Biaya Operasional / Non-HPP
-GREY_PARTIAL = "#7C93B0"    # Minggu parsial (W1, W5)
+# Aksen Biru Tua & Palet Grafik
+NAVY = "#163E7A"
+NAVY_HOVER = "#0F2B56"
+ACCENT = "#2563B8"
+ACCENT_WEEKDAY = "#5B8EC9"
+BAR_SLATE = "#4B6487"
+GREY_PARTIAL = "#7C93B0"
 GREY_SOFT = "#DCE9F8"
-TARGET_LINE = "#334E75"     # Garis putus-putus target harian
+TARGET_LINE = "#334E75"
 
 # Semantik Status
 MONEY = "#15803D"
 MONEY_SOFT = "#DCFCE7"
 MONEY_TEXT = "#166534"
-WARN = "#B45309"            # HPP / defisit / hari terendah / batas terlampaui
+WARN = "#B45309"
 WARN_SOFT = "#FEF3C7"
 WARN_TEXT = "#92400E"
 BAD = "#DC2626"
@@ -107,9 +102,9 @@ div[data-testid="stVerticalBlock"]:has(> .element-container .chart-card-hook) {{
   box-shadow: {CARD_SHADOW} !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
-  padding: 0.95rem 1.05rem 0.65rem 1.05rem !important;
+  padding: 1.05rem 1.15rem 0.75rem 1.15rem !important;
   margin-bottom: 0.75rem !important;
-  gap: 0.25rem !important;
+  gap: 0.35rem !important;
 }}
 """
 )
@@ -127,6 +122,7 @@ st.markdown(
   color: {TEXT_PRIMARY};
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
+  line-height: 1.45;
 }}
 [data-testid="stAppViewContainer"],
 [data-testid="stMain"],
@@ -145,7 +141,7 @@ section[data-testid="stSidebar"] > div {{ padding-top: 1.15rem; }}
 
 /* Upload dropzone & tombol sidebar */
 section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {{
-  background: rgba(245, 250, 255, 0.85) !important;
+  background: rgba(245, 250, 255, 0.88) !important;
   border: 1px dashed {BORDER} !important;
   border-radius: 10px !important;
 }}
@@ -161,12 +157,12 @@ section[data-testid="stSidebar"] [data-baseweb="select"] > div,
 section[data-testid="stSidebar"] [data-baseweb="base-input"],
 section[data-testid="stSidebar"] [data-baseweb="input"] > div,
 section[data-testid="stSidebar"] [data-testid="stNumberInput"] > div > div {{
-  background-color: rgba(245, 250, 255, 0.90) !important;
+  background-color: rgba(245, 250, 255, 0.92) !important;
   border-color: {BORDER} !important;
   border-radius: 8px !important;
 }}
 
-/* Tag filter sidebar: merah -> biru tua (#163E7A) */
+/* Tag filter sidebar: biru tua (#163E7A) */
 section[data-testid="stSidebar"] [data-testid="stMultiSelect"] span[data-baseweb="tag"],
 section[data-testid="stSidebar"] [data-testid="stMultiSelect"] div[data-baseweb="tag"],
 section[data-testid="stSidebar"] [data-baseweb="tag"],
@@ -193,14 +189,21 @@ span[data-baseweb="tag"]:hover {{
   background-color: {NAVY_HOVER} !important;
 }}
 
-/* Selectbox di dalam tab utama */
+/* Selectbox di dalam card Tab 3 */
+div[data-testid="stSelectbox"] {{
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.35rem !important;
+}}
 div[data-testid="stSelectbox"] [data-baseweb="select"] > div {{
-  background-color: rgba(255, 255, 255, 0.88) !important;
+  background-color: #FFFFFF !important;
   border-color: {BORDER} !important;
   border-radius: 8px !important;
+  min-height: 36px !important;
+  font-size: 0.82rem !important;
+  color: {TEXT_PRIMARY} !important;
 }}
 
-/* Thumb slider & toggle aktif sidebar selaras biru tua */
+/* Thumb slider & toggle aktif sidebar */
 section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
   background-color: {NAVY} !important;
   border-color: {NAVY} !important;
@@ -212,25 +215,28 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
 
 /* Container layout utama */
 .block-container {{
-  padding: 1.15rem 1.65rem 2.2rem 1.65rem;
+  padding: 1.15rem 1.75rem 2.2rem 1.75rem;
   max-width: 1440px;
 }}
 
-/* Header toolbar */
+/* Header toolbar (Hierarchy Level 1) */
 .topbar {{
   display: flex; flex-wrap: wrap; justify-content: space-between;
-  align-items: center; gap: 0.7rem; margin-bottom: 0.9rem;
+  align-items: center; gap: 0.75rem; margin-bottom: 0.95rem;
 }}
 .topbar-title {{
-  font-size: 1.3rem; font-weight: 600; color: {TEXT_PRIMARY};
-  letter-spacing: -0.02em; line-height: 1.2; margin: 0;
+  font-size: 1.375rem; font-weight: 700; color: {TEXT_PRIMARY};
+  letter-spacing: -0.025em; line-height: 1.2; margin: 0;
 }}
-.topbar-sub {{ font-size: 0.8rem; color: {TEXT_ON_CANVAS_MUTED}; margin: 0.18rem 0 0 0; }}
-.pill-group {{ display: flex; flex-wrap: wrap; gap: 0.42rem; align-items: center; }}
+.topbar-sub {{
+  font-size: 0.8125rem; font-weight: 400; color: {TEXT_ON_CANVAS_MUTED};
+  margin: 0.2rem 0 0 0; line-height: 1.4;
+}}
+.pill-group {{ display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }}
 .pill {{
   display: inline-flex; align-items: center; gap: 0.35rem;
   background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 999px;
-  padding: 0.25rem 0.68rem; font-size: 0.74rem; font-weight: 500;
+  padding: 0.26rem 0.72rem; font-size: 0.73rem; font-weight: 500;
   color: {TEXT_SECONDARY}; white-space: nowrap; font-variant-numeric: tabular-nums;
 }}
 .pill-ok {{ background: {MONEY_SOFT}; border-color: #BBF7D0; color: {MONEY_TEXT}; }}
@@ -245,14 +251,15 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   box-shadow: {CARD_SHADOW};
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  padding: 0.95rem 1.05rem;
+  padding: 1.05rem 1.15rem;
   margin-bottom: 0.75rem;
   box-sizing: border-box;
 }}
-.card-attn {{ min-height: 368px; }}
-.card-pair-low {{ min-height: 315px; }}
-.card-hpp {{ min-height: 416px; }}
+.card-attn {{ min-height: 378px; }}
+.card-pair-low {{ min-height: 344px; }}
+.card-hpp {{ min-height: 444px; }}
 
+/* KPI Cards — Tinggi & baseline seragam */
 .kpi-card {{
   background: {SURFACE};
   border: 1px solid {BORDER};
@@ -260,8 +267,8 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   box-shadow: {CARD_SHADOW};
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  padding: 0.9rem 1rem 0.8rem 1rem;
-  min-height: 138px;
+  padding: 0.95rem 1.05rem 0.88rem 1.05rem;
+  min-height: 132px;
   height: 100%;
   display: flex; flex-direction: column; justify-content: space-between;
   box-sizing: border-box;
@@ -273,7 +280,7 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   box-shadow: {CARD_SHADOW};
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  padding: 0.88rem 1rem 0.78rem 1rem;
+  padding: 0.92rem 1.05rem 0.82rem 1.05rem;
   min-height: 108px;
   height: 100%;
   display: flex; flex-direction: column; justify-content: space-between;
@@ -288,38 +295,53 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   box-shadow: {CARD_SHADOW} !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
-  padding: 0.95rem 1.05rem 0.65rem 1.05rem !important;
+  padding: 1.05rem 1.15rem 0.72rem 1.15rem !important;
   margin-bottom: 0.75rem !important;
-  gap: 0.25rem !important;
+  gap: 0.35rem !important;
   box-sizing: border-box !important;
+  overflow: visible !important;
+}}
+[class*="st-key-card_"] > div[data-testid="stVerticalBlock"] {{
+  gap: 0.45rem !important;
 }}
 [class*="st-key-card_daily"],
 [class*="st-key-card_weekly"],
 [class*="st-key-card_dow"] {{
-  min-height: 368px !important;
+  min-height: 378px !important;
 }}
 [class*="st-key-card_top_cost"] {{
-  min-height: 416px !important;
+  min-height: 444px !important;
 }}
 {_LEGACY_CHART_CARD_CSS}
 
-.kpi-head {{ display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.42rem; }}
-.kpi-label {{ font-size: 0.77rem; font-weight: 500; color: {TEXT_MUTED}; }}
+/* KPI Typography (Hierarchy Level 1–3) */
+.kpi-head {{
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 0.4rem; margin-bottom: 0.38rem;
+}}
+.kpi-label {{
+  font-size: 0.78rem; font-weight: 500; color: {TEXT_MUTED};
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}}
+.kpi-value {{
+  font-size: clamp(1.24rem, 1.55vw, 1.5rem); font-weight: 700; color: {TEXT_PRIMARY};
+  letter-spacing: -0.025em; line-height: 1.15; font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}}
 .chip {{
-  display: inline-block; padding: 0.13rem 0.48rem; border-radius: 999px;
-  font-size: 0.69rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  padding: 0.16rem 0.52rem; border-radius: 999px;
+  font-size: 0.6875rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  white-space: nowrap; line-height: 1.25;
 }}
 .chip-ok {{ background: {MONEY_SOFT}; color: {MONEY_TEXT}; }}
 .chip-warn {{ background: {WARN_SOFT}; color: {WARN_TEXT}; }}
 .chip-bad {{ background: {BAD_SOFT}; color: {BAD_TEXT}; }}
 .chip-neutral {{ background: {GREY_SOFT}; color: {TEXT_SECONDARY}; }}
-.kpi-value {{
-  font-size: 1.44rem; font-weight: 600; color: {TEXT_PRIMARY};
-  letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums;
-}}
+
 .bullet-wrap {{
   position: relative; height: 6px; background: {TRACK_BG};
-  border-radius: 999px; margin: 0.62rem 0 0.4rem 0;
+  border-radius: 999px; margin: 0.72rem 0 0.5rem 0;
 }}
 .bullet-fill {{ height: 100%; border-radius: 999px; }}
 .bullet-tick {{
@@ -328,36 +350,93 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
   transform: translateX(-50%);
 }}
 .kpi-foot {{
-  display: flex; justify-content: space-between; align-items: center; gap: 0.35rem;
-  font-size: 0.72rem; color: {TEXT_MUTED}; font-variant-numeric: tabular-nums;
+  display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+  font-size: 0.715rem; font-weight: 500; color: {TEXT_MUTED};
+  font-variant-numeric: tabular-nums; line-height: 1.3;
 }}
+.kpi-foot span {{
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}}
+
+/* Section Header di dalam Card (Hierarchy Level 2) */
 .panel-head {{
   display: flex; justify-content: space-between; align-items: baseline;
-  flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.45rem;
+  flex-wrap: nowrap; gap: 0.6rem;
+  margin-bottom: 0.6rem; padding-bottom: 0.1rem;
+  line-height: 1.3;
 }}
-.panel-title {{ font-size: 0.89rem; font-weight: 600; color: {TEXT_PRIMARY}; }}
-.panel-meta {{ font-size: 0.72rem; color: {TEXT_MUTED}; font-variant-numeric: tabular-nums; }}
+.panel-head-tight {{
+  display: flex; justify-content: space-between; align-items: baseline;
+  flex-wrap: nowrap; gap: 0.6rem;
+  margin-bottom: 0.35rem; padding-bottom: 0.25rem;
+  line-height: 1.35;
+}}
+.panel-title {{
+  font-size: 0.9375rem; font-weight: 600; color: {TEXT_PRIMARY};
+  letter-spacing: -0.015em; white-space: nowrap;
+}}
+.panel-meta {{
+  font-size: 0.73rem; font-weight: 500; color: {TEXT_MUTED};
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}}
+.sub-meta-line {{
+  font-size: 0.73rem; font-weight: 500; color: {TEXT_MUTED};
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.1rem; margin-bottom: 0.25rem; line-height: 1.35;
+}}
+
+/* Baris Perlu Perhatian */
 .attn-row {{
-  display: flex; justify-content: space-between; align-items: center; gap: 0.55rem;
-  padding: 0.5rem 0; border-bottom: 1px solid {BORDER_SUBTLE};
+  display: flex; justify-content: space-between; align-items: center; gap: 0.65rem;
+  padding: 0.58rem 0; border-bottom: 1px solid {BORDER_SUBTLE};
 }}
-.attn-row:first-child {{ padding-top: 0.1rem; }}
-.attn-row:last-child {{ border-bottom: none; padding-bottom: 0.05rem; }}
-.attn-name {{ font-size: 0.79rem; font-weight: 500; color: {TEXT_PRIMARY}; }}
-.attn-meta {{ font-size: 0.71rem; color: {TEXT_MUTED}; font-variant-numeric: tabular-nums; }}
-.bar-row {{ padding: 0.44rem 0; border-bottom: 1px solid {BORDER_SUBTLE}; }}
-.bar-row:last-child {{ border-bottom: none; padding-bottom: 0.05rem; }}
-.bar-row-top {{ display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.28rem; }}
-.bar-name {{ font-size: 0.79rem; font-weight: 500; color: {TEXT_PRIMARY}; }}
-.bar-val {{ font-size: 0.78rem; font-weight: 500; color: {TEXT_PRIMARY}; font-variant-numeric: tabular-nums; white-space: nowrap; }}
-.bar-track {{ width: 100%; height: 4px; background: {TRACK_BG}; border-radius: 999px; overflow: hidden; }}
+.attn-row:first-child {{ padding-top: 0.15rem; }}
+.attn-row:last-child {{ border-bottom: none; padding-bottom: 0.1rem; }}
+.attn-text {{ min-width: 0; flex: 1; }}
+.attn-name {{
+  font-size: 0.8125rem; font-weight: 600; color: {TEXT_PRIMARY};
+  line-height: 1.3; margin-bottom: 0.12rem;
+}}
+.attn-meta {{
+  font-size: 0.725rem; font-weight: 400; color: {TEXT_MUTED};
+  font-variant-numeric: tabular-nums; line-height: 1.35;
+}}
+
+/* Baris Progress & Komposisi */
+.bar-row {{ padding: 0.5rem 0; border-bottom: 1px solid {BORDER_SUBTLE}; }}
+.bar-row:first-child {{ padding-top: 0.12rem; }}
+.bar-row:last-child {{ border-bottom: none; padding-bottom: 0.1rem; }}
+.bar-row-top {{
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 0.6rem; margin-bottom: 0.34rem;
+}}
+.bar-name-wrap {{ min-width: 0; flex: 1; }}
+.bar-name {{
+  font-size: 0.8125rem; font-weight: 600; color: {TEXT_PRIMARY};
+  line-height: 1.3;
+}}
+.bar-val {{
+  font-size: 0.8rem; font-weight: 600; color: {TEXT_PRIMARY};
+  font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0;
+  line-height: 1.3;
+}}
+.bar-track {{ width: 100%; height: 5px; background: {TRACK_BG}; border-radius: 999px; overflow: hidden; }}
 .bar-fill {{ height: 100%; border-radius: 999px; }}
-.mini-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }}
-.mini-stat {{ background: {SURFACE_ALT}; border: 1px solid #C5DCF5; border-radius: 8px; padding: 0.55rem 0.7rem; }}
-.mini-stat-label {{ font-size: 0.7rem; color: {TEXT_MUTED}; }}
-.mini-stat-val {{ font-size: 0.94rem; font-weight: 600; color: {TEXT_PRIMARY}; font-variant-numeric: tabular-nums; margin-top: 0.1rem; }}
+
+/* Mini stat Akun Kas */
+.mini-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }}
+.mini-stat {{
+  background: {SURFACE_ALT}; border: 1px solid #C5DCF5; border-radius: 9px;
+  padding: 0.65rem 0.8rem;
+}}
+.mini-stat-label {{ font-size: 0.725rem; font-weight: 500; color: {TEXT_MUTED}; }}
+.mini-stat-val {{
+  font-size: 1.02rem; font-weight: 700; color: {TEXT_PRIMARY};
+  font-variant-numeric: tabular-nums; letter-spacing: -0.015em; margin-top: 0.12rem;
+}}
+
 .brand-box {{ padding-bottom: 0.8rem; margin-bottom: 0.8rem; border-bottom: 1px solid {BORDER}; }}
-.brand-name {{ font-size: 0.98rem; font-weight: 600; color: {TEXT_PRIMARY}; letter-spacing: -0.01em; }}
+.brand-name {{ font-size: 1rem; font-weight: 700; color: {TEXT_PRIMARY}; letter-spacing: -0.015em; }}
 .brand-sub {{ font-size: 0.73rem; color: {TEXT_MUTED}; margin-top: 0.1rem; }}
 .empty-note {{
   background: {SURFACE}; border: 1px dashed {BORDER}; border-radius: 10px;
@@ -368,15 +447,15 @@ section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + 
 div[data-testid="stTabs"] [role="tablist"],
 div[data-testid="stTabs"] [data-baseweb="tab-list"] {{
   border-bottom: 1px solid rgba(22, 62, 122, 0.18) !important;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }}
 div[data-testid="stTabs"] button[role="tab"],
 div[data-testid="stTabs"] button[data-baseweb="tab"],
 div[data-testid="stTabs"] button {{
-  font-size: 0.84rem !important;
+  font-size: 0.85rem !important;
   font-weight: 500 !important;
   color: {TEXT_ON_CANVAS_MUTED} !important;
-  padding: 0.42rem 0.85rem !important;
+  padding: 0.45rem 0.88rem !important;
   border-bottom: 2.5px solid transparent !important;
 }}
 div[data-testid="stTabs"] button p {{
@@ -411,7 +490,8 @@ div[data-testid="stDataFrame"] {{
 
 @media (max-width: 768px) {{
   .block-container {{ padding: 0.8rem 0.85rem 1.8rem 0.85rem; }}
-  .kpi-value {{ font-size: 1.22rem; }}
+  .kpi-value {{ font-size: 1.2rem; }}
+  .panel-head, .panel-head-tight {{ flex-wrap: wrap; }}
   .card-attn, .card-pair-low, .card-hpp,
   [class*="st-key-card_daily"], [class*="st-key-card_weekly"],
   [class*="st-key-card_dow"], [class*="st-key-card_top_cost"] {{
@@ -510,16 +590,20 @@ def render_kpi_bullet(
     t_x = max(1.0, min(98.5, float(tick_pct)))
     return (
         f'<div class="kpi-card">'
+        f'<div>'
         f'<div class="kpi-head">'
         f'<span class="kpi-label">{esc(label)}</span>'
         f'<span class="chip chip-{chip_kind}">{esc(chip_text)}</span>'
         f'</div>'
         f'<div class="kpi-value">{esc(value_str)}</div>'
+        f'</div>'
+        f'<div>'
         f'<div class="bullet-wrap">'
         f'<div class="bullet-fill" style="width:{f_w:.1f}%;background:{fill_color};"></div>'
         f'<div class="bullet-tick" style="left:{t_x:.1f}%;"></div>'
         f'</div>'
         f'<div class="kpi-foot"><span>{esc(foot_left)}</span><span>{esc(foot_right)}</span></div>'
+        f'</div>'
         f'</div>'
     )
 
@@ -529,13 +613,16 @@ def render_share_rows(rows: List[Dict[str, object]]) -> str:
         return f'<div style="color:{TEXT_MUTED};font-size:0.8rem;padding:0.5rem 0;">Tidak ada data.</div>'
     out = []
     for r in rows:
-        chip = f' <span class="chip chip-{r.get("chip_kind", "neutral")}">{esc(r["chip_text"])}</span>' if r.get("chip_text") else ""
+        chip = (
+            f' <span class="chip chip-{r.get("chip_kind", "neutral")}" style="margin-left:0.25rem;vertical-align:middle;">{esc(r["chip_text"])}</span>'
+            if r.get("chip_text") else ""
+        )
         sub = f'<div class="attn-meta">{esc(r["sub"])}</div>' if r.get("sub") else ""
         w = max(0.0, min(100.0, float(r["pct_bar"])))
         out.append(
             f'<div class="bar-row">'
             f'<div class="bar-row-top">'
-            f'<div><span class="bar-name">{esc(r["label"])}</span>{chip}{sub}</div>'
+            f'<div class="bar-name-wrap"><span class="bar-name">{esc(r["label"])}</span>{chip}{sub}</div>'
             f'<span class="bar-val">{esc(r["value"])}</span>'
             f'</div>'
             f'<div class="bar-track"><div class="bar-fill" style="width:{w:.1f}%;background:{r["color"]};"></div></div>'
@@ -548,14 +635,14 @@ def render_attention_list(items: List[Dict[str, str]]) -> str:
     if not items:
         return (
             f'<div class="attn-row">'
-            f'<div><div class="attn-name">Semua indikator dalam batas</div>'
+            f'<div class="attn-text"><div class="attn-name">Semua indikator dalam batas</div>'
             f'<div class="attn-meta">Filter aktif · tanpa deviasi</div></div>'
             f'<span class="chip chip-ok">Aman</span>'
             f'</div>'
         )
     return "".join(
         f'<div class="attn-row">'
-        f'<div><div class="attn-name">{esc(it["title"])}</div>'
+        f'<div class="attn-text"><div class="attn-name">{esc(it["title"])}</div>'
         f'<div class="attn-meta">{esc(it["meta"])}</div></div>'
         f'<span class="chip chip-{it["kind"]}">{esc(it["badge"])}</span>'
         f'</div>'
@@ -575,11 +662,11 @@ def style_plotly(
         margin=dict(l=6, r=10, t=t_pad, b=24),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(size=11, color=TEXT_SECONDARY, family="-apple-system, BlinkMacSystemFont, Inter, Segoe UI, sans-serif"),
+        font=dict(size=11.5, color=TEXT_SECONDARY, family="-apple-system, BlinkMacSystemFont, Inter, Segoe UI, sans-serif"),
         showlegend=show_legend,
         legend=dict(
             orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
-            font=dict(size=10.5, color=TEXT_SECONDARY), bgcolor="rgba(0,0,0,0)",
+            font=dict(size=11, color=TEXT_SECONDARY), bgcolor="rgba(0,0,0,0)",
         ),
         hoverlabel=dict(bgcolor=TEXT_PRIMARY, bordercolor=TEXT_PRIMARY, font=dict(color="#FFFFFF", size=12)),
         bargap=0.28,
@@ -986,21 +1073,21 @@ with tab_overview:
     c1.markdown(render_kpi_bullet(
         "Pendapatan", fmt_rp(kpi["pendapatan"]), fmt_pct(pencapaian), t_kind,
         (pencapaian / p_scale) * 100.0, (1.0 / p_scale) * 100.0, t_col,
-        f'{"Target bulan" if is_full else f"Prorata {selected_days}h"} {fmt_rp_compact(target_eff)}',
-        ("lebih " if gap_target >= 0 else "kurang ") + fmt_rp(abs(gap_target)),
+        f'{"Target" if is_full else f"Prorata {selected_days}h"} {fmt_rp_compact(target_eff)}',
+        ("+" if gap_target >= 0 else "-") + fmt_rp_compact(abs(gap_target)),
     ), unsafe_allow_html=True)
     c2.markdown(render_kpi_bullet(
         "Biaya Operasional", fmt_rp(kpi["biaya_op"]), fmt_pct(rb), b_kind,
         min(100.0, rb * 100.0), th_biaya * 100.0, b_col,
         f"Batas ≤ {int(th_biaya * 100)}%",
-        f"sisa {fmt_rp(b_diff)}" if b_diff >= 0 else f"lewat {fmt_rp(abs(b_diff))}",
+        f"sisa {fmt_rp_compact(b_diff)}" if b_diff >= 0 else f"lewat {fmt_rp_compact(abs(b_diff))}",
     ), unsafe_allow_html=True)
     h_scale = max(th_hpp * 1.4, rh, 0.01)
     c3.markdown(render_kpi_bullet(
         "HPP (Bahan & Energi)", fmt_rp(kpi["hpp"]), fmt_pct(rh), h_kind,
         min(100.0, (rh / h_scale) * 100.0), (th_hpp / h_scale) * 100.0, h_col,
-        f"Batas ≤ {int(th_hpp * 100)}% · {fmt_pct(porsi_hpp)} biaya",
-        f"sisa {fmt_rp(h_diff)}" if h_diff >= 0 else f"lewat {fmt_rp(abs(h_diff))}",
+        f"≤ {int(th_hpp * 100)}% · {fmt_pct(porsi_hpp)} biaya",
+        f"sisa {fmt_rp_compact(h_diff)}" if h_diff >= 0 else f"lewat {fmt_rp_compact(abs(h_diff))}",
     ), unsafe_allow_html=True)
     c4.markdown(render_kpi_bullet(
         "Surplus Operasional", fmt_rp(kpi["surplus_op"]), fmt_pct(ms), s_kind,
@@ -1008,7 +1095,7 @@ with tab_overview:
         f"Net {fmt_rp_compact(kpi['net_profit'])}", ms_gap,
     ), unsafe_allow_html=True)
 
-    st.markdown('<div style="height:0.7rem;"></div>', unsafe_allow_html=True)
+    st.markdown('<div style="height:0.75rem;"></div>', unsafe_allow_html=True)
 
     col_main, col_attn = st.columns([2.05, 1.0], gap="medium")
     with col_main:
@@ -1059,7 +1146,7 @@ with tab_overview:
                 tickformat="%d %b" if multi_month else "%d",
                 dtick=86400000 * (2 if selected_days > 14 else 1),
             )
-            st.plotly_chart(style_plotly(fig_d, height=288, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_d, height=292, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     with col_attn:
         attn: List[Dict[str, str]] = []
@@ -1160,7 +1247,7 @@ with tab_overview:
             f'<div class="panel-head"><span class="panel-title">Sumber Pendapatan &amp; Akun Kas</span>'
             f'<span class="panel-meta">Total {fmt_rp(tot_p)}</span></div>'
             f'{render_share_rows(rev_rows)}'
-            f'<div style="height:0.65rem;"></div>'
+            f'<div style="height:0.85rem;"></div>'
             f'<div class="mini-grid">{akun_cards}</div>'
             f'</div>',
             unsafe_allow_html=True,
@@ -1185,14 +1272,14 @@ with tab_rev:
     r3.markdown(f'<div class="kpi-card-sm"><div class="kpi-label">Hari Tertinggi</div><div class="kpi-value">{esc(peak_d["Hari"]) if peak_d is not None else "—"}</div><div class="kpi-foot"><span>{fmt_rp(peak_d["Rata"]) if peak_d is not None else "—"}</span><span>{int(peak_d["N"]) if peak_d is not None else 0}x</span></div></div>', unsafe_allow_html=True)
     r4.markdown(f'<div class="kpi-card-sm"><div class="kpi-label">Hari Terendah</div><div class="kpi-value">{esc(low_d["Hari"]) if low_d is not None else "—"}</div><div class="kpi-foot"><span>{fmt_rp(low_d["Rata"]) if low_d is not None else "—"}</span><span>{int(low_d["N"]) if low_d is not None else 0}x</span></div></div>', unsafe_allow_html=True)
 
-    st.markdown('<div style="height:0.7rem;"></div>', unsafe_allow_html=True)
+    st.markdown('<div style="height:0.75rem;"></div>', unsafe_allow_html=True)
     cv1, cv2 = st.columns([1.2, 1.0], gap="medium")
     with cv1:
         with chart_card("card_weekly"):
             st.markdown(
                 '<div class="panel-head chart-card-hook">'
                 '<span class="panel-title">Pendapatan vs Biaya per Minggu</span>'
-                '<span class="panel-meta">Abu-abu biru = minggu parsial · Amber = defisit</span>'
+                '<span class="panel-meta">Abu-abu biru = parsial · Amber = defisit</span>'
                 '</div>',
                 unsafe_allow_html=True,
             )
@@ -1219,7 +1306,7 @@ with tab_rev:
             tv, tl = make_rp_ticks(ymw, 4)
             fig_w.update_yaxes(tickvals=tv, ticktext=tl, range=[0, ymw])
             fig_w.update_layout(barmode="group")
-            st.plotly_chart(style_plotly(fig_w, height=288, show_legend=True, top_margin=34), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_w, height=292, show_legend=True, top_margin=34), use_container_width=True, config={"displayModeBar": False})
 
     with cv2:
         with chart_card("card_dow"):
@@ -1242,7 +1329,7 @@ with tab_rev:
                 y_dow_max = max(dmax, 1.0) * 1.15
                 tv2, tl2 = make_rp_ticks(y_dow_max, 4)
                 fig_dow.update_yaxes(tickvals=tv2, ticktext=tl2, range=[0, y_dow_max])
-                st.plotly_chart(style_plotly(fig_dow, height=288, show_legend=False, top_margin=34), use_container_width=True, config={"displayModeBar": False})
+                st.plotly_chart(style_plotly(fig_dow, height=292, show_legend=False, top_margin=34), use_container_width=True, config={"displayModeBar": False})
             else:
                 st.markdown('<div class="empty-note">Tidak ada data harian.</div>', unsafe_allow_html=True)
 
@@ -1289,9 +1376,9 @@ with tab_cost:
     with cb2:
         with chart_card("card_top_cost"):
             st.markdown(
-                '<div class="panel-head chart-card-hook" style="margin-bottom:0.2rem;">'
+                '<div class="panel-head-tight chart-card-hook">'
                 '<span class="panel-title">Top Klasifikasi Biaya</span>'
-                '<span class="panel-meta">Filter kategori</span>'
+                '<span class="panel-meta">Pilih kategori</span>'
                 '</div>',
                 unsafe_allow_html=True,
             )
@@ -1303,7 +1390,7 @@ with tab_cost:
             sub_b = biaya_only if sel_cat == "Semua Kategori" else biaya_only[biaya_only["Kategori"] == sel_cat]
             top_k = sub_b.groupby(["Nama Klasifikasi", "Kategori"], as_index=False).agg(Nominal=("Nominal_Keluar", "sum"), Tx=("Kas_ID", "count")).sort_values("Nominal", ascending=False).head(10)
             st.markdown(
-                f'<div class="panel-meta" style="margin-top:0.1rem;">{esc(sel_cat)} · Total {fmt_rp(sub_b["Nominal_Keluar"].sum())}</div>',
+                f'<div class="sub-meta-line">{esc(sel_cat)} · Total {fmt_rp(sub_b["Nominal_Keluar"].sum())}</div>',
                 unsafe_allow_html=True,
             )
             fig_bk = go.Figure()
@@ -1325,7 +1412,7 @@ with tab_cost:
             tvb, tlb = make_rp_ticks(xmb, 4)
             fig_bk.update_xaxes(tickvals=tvb, ticktext=tlb, range=[0, xmb], showgrid=True, gridcolor="rgba(22, 62, 122, 0.12)")
             fig_bk.update_yaxes(showgrid=False, automargin=True)
-            st.plotly_chart(style_plotly(fig_bk, height=288, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_bk, height=305, show_legend=True, top_margin=32), use_container_width=True, config={"displayModeBar": False})
 
     if len(biaya_only) >= 4:
         q1, q3 = float(biaya_only["Nominal_Keluar"].quantile(0.25)), float(biaya_only["Nominal_Keluar"].quantile(0.75))
