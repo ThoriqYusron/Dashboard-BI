@@ -5,18 +5,11 @@ Design system : dashboard-design + visual-hierarchy + typography-scale
 Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
 
 Revisi akhir:
-  - Perataan tinggi kartu kiri-kanan presisi (menggunakan !important + min-height/height/max-height):
-      * Tab 1 Atas  : Pendapatan Harian & Perlu Perhatian         -> 420px (plot height 336px)
-      * Tab 1 Bawah : Rincian Biaya Operasional & Sumber Pendapatan/Akun    -> 396px
-      * Tab 2       : Pendapatan Mingguan & Pola Rata-rata Harian -> 420px (plot height 336px)
-      * Tab 3       : Rincian HPP & Top Klasifikasi Biaya         -> 508px (plot height 366px)
-    Pada layar mobile (<=768px), tinggi otomatis kembali fleksibel (height: auto).
-  - Normalisasi tanda baca & istilah presentasi:
-      * Mengganti tanda — dan · berlebih dengan "-", "|", atau baris baru.
-      * 31h -> 31 hari, mgg -> minggu, tx -> transaksi, WoW -> vs Minggu Lalu, pp -> poin %.
-      * Judul/label lebih natural untuk presentasi (mis. "Cek ke owner: pos PENGELOLA 8%").
-  - Menyederhanakan elemen tanpa data (Bank BCA / Penjualan Setrika bernilai nol disembunyikan dari card utama).
-  - Header lebih bersih: hanya nama dashboard, periode data, dan nama Han's Laundry (tanpa pill defensif internal).
+  - Perbaikan perataan batang grafik terhadap label sumbu X (mengganti trace
+    legend dummy dari add_bar ke add_scatter marker kotak agar barmode="group"
+    tidak menyisakan slot kosong).
+  - Penamaan bersih: HPP, Rincian HPP, dan Rincian Biaya Operasional.
+  - Perataan tinggi kartu kiri-kanan presisi.
 
 Data source : 'Data Warehouse Laundry Hans.xlsx' (dibaca langsung tanpa modifikasi Excel).
 """
@@ -670,6 +663,20 @@ def render_attention_list(items: List[Dict[str, str]]) -> str:
     )
 
 
+def add_legend_swatches(fig: go.Figure, items: List[Tuple[str, str]]) -> None:
+    """Tambahkan legenda warna kotak tanpa mempengaruhi slot/posisi bar Plotly."""
+    for lbl, col in items:
+        fig.add_scatter(
+            x=[None],
+            y=[None],
+            mode="markers",
+            name=lbl,
+            marker=dict(symbol="square", size=10, color=col, line=dict(width=0)),
+            showlegend=True,
+            hoverinfo="skip",
+        )
+
+
 def style_plotly(
     fig: go.Figure,
     height: int = 336,
@@ -1096,11 +1103,7 @@ with tab_overview:
                 showlegend=False,
                 hovertemplate="Target/hari: Rp%{y:,.0f}<extra></extra>",
             )
-            for lbl, col in [("Hari kerja", ACCENT_WEEKDAY), ("Akhir pekan", ACCENT), ("Tertinggi", NAVY)]:
-                fig_d.add_bar(
-                    x=[None], y=[None], name=lbl,
-                    marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
-                )
+            add_legend_swatches(fig_d, [("Hari kerja", ACCENT_WEEKDAY), ("Akhir pekan", ACCENT), ("Tertinggi", NAVY)])
             ymd = max(p_max, daily_target, 1.0) * 1.15
             tvd, tld = make_rp_ticks(ymd, 4)
             multi_month = dw_filt["Tanggal"].dt.to_period("M").nunique() > 1
@@ -1206,7 +1209,6 @@ with tab_overview:
         )
 
     with col_b2:
-        # Hanya tampilkan sumber pendapatan & akun kas yang memiliki transaksi (> 0)
         rev_agg = (
             dm_filt[dm_filt["Kategori"] == "Pendapatan"]
             .groupby("Nama Klasifikasi", as_index=False)
@@ -1296,11 +1298,7 @@ with tab_rev:
                 marker_line_width=0, showlegend=False,
                 hovertemplate="<b>%{x}</b><br>Biaya Op: Rp%{y:,.0f}<extra></extra>",
             )
-            for lbl, col in [("Pendapatan", ACCENT), ("Biaya Op", BAR_SLATE), ("Parsial", GREY_PARTIAL), ("Defisit", WARN)]:
-                fig_w.add_bar(
-                    x=[None], y=[None], name=lbl,
-                    marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
-                )
+            add_legend_swatches(fig_w, [("Pendapatan", ACCENT), ("Biaya Op", BAR_SLATE), ("Parsial", GREY_PARTIAL), ("Defisit", WARN)])
             ymw = max(float(weekly_df["Pendapatan"].max()), float(weekly_df["Biaya_Op"].max()), 1.0) * 1.18 if not weekly_df.empty else 1.0
             tv, tl = make_rp_ticks(ymw, 4)
             fig_w.update_yaxes(tickvals=tv, ticktext=tl, range=[0, ymw])
@@ -1402,11 +1400,7 @@ with tab_cost:
                 customdata=list(zip(top_k["Kategori"][::-1], top_k["Tx"][::-1])),
                 hovertemplate="<b>%{y}</b> (%{customdata[0]})<br>Total: Rp%{x:,.0f}<br>Frekuensi: %{customdata[1]} transaksi<extra></extra>",
             )
-            for lbl, col in [("HPP", WARN), ("Non-HPP", BAR_SLATE)]:
-                fig_bk.add_bar(
-                    x=[None], y=[None], orientation="h", name=lbl,
-                    marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
-                )
+            add_legend_swatches(fig_bk, [("HPP", WARN), ("Non-HPP", BAR_SLATE)])
             xmb = max(float(top_k["Nominal"].max()), 1.0) * 1.18 if not top_k.empty else 1.0
             tvb, tlb = make_rp_ticks(xmb, 4)
             fig_bk.update_xaxes(tickvals=tvb, ticktext=tlb, range=[0, xmb], showgrid=True, gridcolor="rgba(22, 62, 122, 0.12)")
