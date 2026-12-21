@@ -556,7 +556,6 @@ if dm_raw.empty:
 
 target_default = int(round(float(fakta_target["Target_Pendapatan"].sum()))) or 25_000_000
 total_days_all = int(dim_waktu["Tanggal"].nunique())
-date_min_all, date_max_all = dim_waktu["Tanggal"].min(), dim_waktu["Tanggal"].max()
 
 with st.sidebar:
     st.caption("FILTER")
@@ -667,11 +666,10 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_overview, tab_rev, tab_cost, tab_audit = st.tabs([
+tab_overview, tab_rev, tab_cost = st.tabs([
     "Ringkasan",
     "Pendapatan",
     "Biaya & HPP",
-    "Audit & Data",
 ])
 
 # ==============================================================================
@@ -999,66 +997,3 @@ with tab_cost:
             od.columns = ["Kas ID", "Tanggal", "Kategori", "Klasifikasi", "Keterangan", "Nominal"]
             st.dataframe(od, use_container_width=True, hide_index=True)
 
-
-# ==============================================================================
-# TAB 4 — AUDIT, REKONSILIASI & DATA DETAIL
-# ==============================================================================
-with tab_audit:
-    ca1, ca2 = st.columns([1.2, 1.0], gap="medium")
-    with ca1:
-        rekon_pairs = [
-            ("Total Pendapatan", kpi_ref["pendapatan"], ref_values.get("Total Pendapatan", kpi_ref["pendapatan"])),
-            ("Total Biaya Operasional", kpi_ref["biaya_op"], ref_values.get("Total Biaya Operasional", kpi_ref["biaya_op"])),
-            ("Surplus / Profit Operasional", kpi_ref["surplus_op"], ref_values.get("Profit (Loss) Operasional", kpi_ref["surplus_op"])),
-            ("Net Profit (setelah Non-Op)", kpi_ref["net_profit"], ref_values.get("Net Profit (Loss)", kpi_ref["net_profit"])),
-            ("Jumlah Baris Tabel Fakta Kas", float(len(dm_raw)), ref_values.get("Jumlah baris Tabel Fakta Kas", float(len(dm_raw)))),
-        ]
-        st.markdown('<div class="panel-head"><span class="panel-title">Rekonsiliasi DW vs Lap Keu</span><span class="panel-meta">Data asli sebelum filter/simulasi</span></div>', unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame([
-            {
-                "Pemeriksaan": lbl,
-                "Dashboard": str(int(a)) if "Jumlah" in lbl else fmt_rp(a),
-                "Acuan Lap Keu": str(int(b)) if "Jumlah" in lbl else fmt_rp(b),
-                "Selisih": str(int(a - b)) if "Jumlah" in lbl else fmt_rp(a - b),
-            }
-            for lbl, a, b in rekon_pairs
-        ]), use_container_width=True, hide_index=True)
-
-    with ca2:
-        st.markdown('<div class="panel-head"><span class="panel-title">Integritas Star Schema</span><span class="panel-meta">Target: 0 semua</span></div>', unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame([
-            {"Pemeriksaan": "Unmatched ID_Waktu", "Hasil": integrity["unmatched_waktu"]},
-            {"Pemeriksaan": "Unmatched ID_Klasifikasi", "Hasil": integrity["unmatched_klasifikasi"]},
-            {"Pemeriksaan": "Unmatched ID_Akun", "Hasil": integrity["unmatched_akun"]},
-            {"Pemeriksaan": "Duplikasi Kas_ID", "Hasil": integrity["dup_kas_id"]},
-            {"Pemeriksaan": "Selisih (Masuk − Keluar − Bersih)", "Hasil": int(round(integrity["net_diff"]))},
-        ]), use_container_width=True, hide_index=True)
-
-    with st.expander("Batasan data yang diketahui (wajib dicantumkan di laporan & UAT)", expanded=False):
-        st.dataframe(pd.DataFrame([
-            {"Aspek": "Cakupan periode", "Kondisi": f"{fmt_range(date_min_all, date_max_all)} ({total_days_all} hari)", "Dampak": "Tren bulanan belum tersedia; 3 minggu lengkap (W2–W4)"},
-            {"Aspek": "Target pendapatan", "Kondisi": f"{fmt_rp(target_default)} (ilustratif)", "Dampak": "Perlu konfirmasi target asli ke owner"},
-            {"Aspek": "Akun Bank BCA", "Kondisi": "0 transaksi (kolom kosong di sumber)", "Dampak": "Belum bisa membandingkan tunai vs transfer/QRIS"},
-            {"Aspek": "K133 · PENGELOLA 8%", "Kondisi": "Temporary (Rumah Tangga) Rp1.968.480", "Dampak": "Konfirmasi biaya operasional vs bagi hasil"},
-            {"Aspek": "Penjualan Lain-Lain", "Kondisi": "31 baris ber-keterangan 'KAS' (Rp4.666.000)", "Dampak": "Perlu rincian jenis layanan"},
-            {"Aspek": "IoT, WA pelanggan, komplain", "Kondisi": "Belum tersedia di buku kas", "Dampak": "KPI utilisasi mesin, repeat rate, dan komplain belum aktif"},
-            {"Aspek": "Ekspor XPRO (10 Okt 2026)", "Kondisi": "46 baris (1 hari, beda periode)", "Dampak": "Tidak digabung ke DW Januari 2026"},
-        ]), use_container_width=True, hide_index=True)
-
-    q = st.text_input("Cari transaksi (Kas ID, klasifikasi, kategori, keterangan)", "", placeholder="Contoh: Gas, PENGELOLA, K133, Coin")
-    ledger = dm_filt.copy()
-    if q.strip():
-        m = (
-            ledger["Kas_ID"].astype(str).str.contains(q, case=False, na=False)
-            | ledger["Nama Klasifikasi"].astype(str).str.contains(q, case=False, na=False)
-            | ledger["Kategori"].astype(str).str.contains(q, case=False, na=False)
-            | ledger["Keterangan"].astype(str).str.contains(q, case=False, na=False)
-        )
-        ledger = ledger[m]
-    cols_exp = ["Kas_ID", "Tanggal_Label", "Minggu_Label", "Kategori", "Nama Klasifikasi", "Nama Akun", "Keterangan", "Nominal_Masuk", "Nominal_Keluar"]
-    disp = ledger[cols_exp].copy()
-    disp["Nominal_Masuk"] = disp["Nominal_Masuk"].apply(lambda v: fmt_rp(v) if v else "—")
-    disp["Nominal_Keluar"] = disp["Nominal_Keluar"].apply(lambda v: fmt_rp(v) if v else "—")
-    disp.columns = ["Kas ID", "Tanggal", "Minggu", "Kategori", "Klasifikasi", "Akun", "Keterangan", "Masuk", "Keluar"]
-    st.dataframe(disp, use_container_width=True, hide_index=True, height=320)
-    st.download_button("Unduh CSV (filter aktif)", ledger[cols_exp].to_csv(index=False).encode("utf-8"), "hans_laundry_transaksi_terfilter.csv", "text/csv")
