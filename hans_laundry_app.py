@@ -4,22 +4,25 @@ Han's Laundry — Business Intelligence Dashboard (Streamlit)
 Design system : dashboard-design (quiet, wordless, honest, goal beside the number)
 Main question : Apakah pendapatan mencapai target, biaya & HPP terkendali, dan surplus sehat?
 
-Revisi visual (biru tua & kontras grafik):
-  - Tag filter sidebar & tab aktif -> Biru tua (#163E7A), selaras dengan tema gradasi biru
-    (lengkapi dengan .streamlit/config.toml agar native theme Streamlit ikut berubah).
+Revisi visual (biru tua, kontras grafik, konsistensi & kesiapan deploy GitHub):
+  - Tag filter sidebar, tab aktif & toggle aktif -> Biru tua (#163E7A), selaras dengan tema
+    gradasi biru (lengkapi dengan .streamlit/config.toml agar native theme Streamlit ikut berubah).
   - Card pembungkus grafik memakai helper chart_card(key) berbasis st.container(key=...)
     (dengan fallback :has() untuk Streamlit < 1.39), sehingga tidak bergantung pada
-    data-testid="stVerticalBlockBorderWrapper" yang berubah di Streamlit versi baru.
-  - Seluruh warna batang grafik dinaikkan kontrasnya agar terbaca jelas di atas frosted card
-    maupun langsung di atas latar gradasi biru.
-  - Legenda "Pendapatan vs Biaya per Minggu" diperbaiki agar swatch Pendapatan memakai biru
-    utama (#2563B8), bukan abu-abu minggu parsial (W1).
+    data-testid="stVerticalBlockBorderWrapper".
+  - Perbaikan bug bullet KPI Pendapatan: saat pencapaian 96,1%–99,9%, batang sebelumnya
+    melewati garis tick target (96%). Kini fill & tick memakai skala yang sama.
+  - Perbaikan margin atas Plotly saat legenda horizontal aktif (t=34), penyelarasan
+    tinggi kartu, dan penempatan selectbox Tab "Biaya & HPP" ke dalam card grafik.
+  - Perbaikan caching UploadedFile (via bytes/BytesIO) dan pencarian path Excel relatif
+    terhadap lokasi script agar aman saat deploy di GitHub / Streamlit Cloud.
 
 Data source : 'Data Warehouse Laundry Hans.xlsx' (dibaca langsung tanpa modifikasi Excel).
 """
 
 import html
 import inspect
+import io
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -59,9 +62,9 @@ TEXT_ON_CANVAS_MUTED = "#2B4366"
 NAVY = "#163E7A"            # Tag sidebar, tab aktif, bar tertinggi (peak)
 NAVY_HOVER = "#0F2B56"      # Hover tag sidebar
 ACCENT = "#2563B8"          # Pendapatan utama / akhir pekan / Penjualan Coin
-ACCENT_WEEKDAY = "#5B8EC9"  # Bar hari biasa (3,16:1 di frosted card; 2,41:1 di raw bg)
-BAR_SLATE = "#4B6487"       # Biaya Operasional / Non-HPP (5,60:1 di frosted card)
-GREY_PARTIAL = "#7C93B0"    # Minggu parsial (W1, W5) (2,92:1 di frosted card)
+ACCENT_WEEKDAY = "#5B8EC9"  # Bar hari biasa
+BAR_SLATE = "#4B6487"       # Biaya Operasional / Non-HPP
+GREY_PARTIAL = "#7C93B0"    # Minggu parsial (W1, W5)
 GREY_SOFT = "#DCE9F8"
 TARGET_LINE = "#334E75"     # Garis putus-putus target harian
 
@@ -152,7 +155,7 @@ section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button {
   color: {NAVY} !important;
 }}
 
-/* Input & container multiselect sidebar (ganti warm grey #F1F0EE -> ice blue) */
+/* Input & container multiselect sidebar */
 section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
 section[data-testid="stSidebar"] [data-baseweb="select"] > div,
 section[data-testid="stSidebar"] [data-baseweb="base-input"],
@@ -192,13 +195,17 @@ span[data-baseweb="tag"]:hover {{
 
 /* Selectbox di dalam tab utama */
 div[data-testid="stSelectbox"] [data-baseweb="select"] > div {{
-  background-color: {SURFACE} !important;
+  background-color: rgba(255, 255, 255, 0.88) !important;
   border-color: {BORDER} !important;
   border-radius: 8px !important;
 }}
 
-/* Slider sidebar selaras biru tua */
+/* Thumb slider & toggle aktif sidebar selaras biru tua */
 section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
+  background-color: {NAVY} !important;
+  border-color: {NAVY} !important;
+}}
+section[data-testid="stSidebar"] label[data-baseweb="checkbox"] input:checked + div {{
   background-color: {NAVY} !important;
   border-color: {NAVY} !important;
 }}
@@ -240,7 +247,12 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
   -webkit-backdrop-filter: blur(8px);
   padding: 0.95rem 1.05rem;
   margin-bottom: 0.75rem;
+  box-sizing: border-box;
 }}
+.card-attn {{ min-height: 368px; }}
+.card-pair-low {{ min-height: 315px; }}
+.card-hpp {{ min-height: 416px; }}
+
 .kpi-card {{
   background: {SURFACE};
   border: 1px solid {BORDER};
@@ -249,8 +261,23 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   padding: 0.9rem 1rem 0.8rem 1rem;
+  min-height: 138px;
   height: 100%;
   display: flex; flex-direction: column; justify-content: space-between;
+  box-sizing: border-box;
+}}
+.kpi-card-sm {{
+  background: {SURFACE};
+  border: 1px solid {BORDER};
+  border-radius: 12px;
+  box-shadow: {CARD_SHADOW};
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 0.88rem 1rem 0.78rem 1rem;
+  min-height: 108px;
+  height: 100%;
+  display: flex; flex-direction: column; justify-content: space-between;
+  box-sizing: border-box;
 }}
 
 /* Frosted glass card khusus pembungkus grafik Plotly (st.container(key=...)) */
@@ -265,6 +292,14 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
   margin-bottom: 0.75rem !important;
   gap: 0.25rem !important;
   box-sizing: border-box !important;
+}}
+[class*="st-key-card_daily"],
+[class*="st-key-card_weekly"],
+[class*="st-key-card_dow"] {{
+  min-height: 368px !important;
+}}
+[class*="st-key-card_top_cost"] {{
+  min-height: 416px !important;
 }}
 {_LEGACY_CHART_CARD_CSS}
 
@@ -290,6 +325,7 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
 .bullet-tick {{
   position: absolute; top: -3px; width: 2px; height: 12px;
   background: {TEXT_PRIMARY}; border-radius: 1px;
+  transform: translateX(-50%);
 }}
 .kpi-foot {{
   display: flex; justify-content: space-between; align-items: center; gap: 0.35rem;
@@ -323,6 +359,10 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {{
 .brand-box {{ padding-bottom: 0.8rem; margin-bottom: 0.8rem; border-bottom: 1px solid {BORDER}; }}
 .brand-name {{ font-size: 0.98rem; font-weight: 600; color: {TEXT_PRIMARY}; letter-spacing: -0.01em; }}
 .brand-sub {{ font-size: 0.73rem; color: {TEXT_MUTED}; margin-top: 0.1rem; }}
+.empty-note {{
+  background: {SURFACE}; border: 1px dashed {BORDER}; border-radius: 10px;
+  padding: 0.75rem 1rem; font-size: 0.8rem; color: {TEXT_MUTED};
+}}
 
 /* Tab navigasi: teks aktif & garis bawah -> biru tua (#163E7A) */
 div[data-testid="stTabs"] [role="tablist"],
@@ -372,6 +412,11 @@ div[data-testid="stDataFrame"] {{
 @media (max-width: 768px) {{
   .block-container {{ padding: 0.8rem 0.85rem 1.8rem 0.85rem; }}
   .kpi-value {{ font-size: 1.22rem; }}
+  .card-attn, .card-pair-low, .card-hpp,
+  [class*="st-key-card_daily"], [class*="st-key-card_weekly"],
+  [class*="st-key-card_dow"], [class*="st-key-card_top_cost"] {{
+    min-height: auto !important;
+  }}
 }}
 </style>""",
     unsafe_allow_html=True,
@@ -439,6 +484,15 @@ def fmt_range(d_min, d_max) -> str:
     if a.month == b.month and a.year == b.year:
         return f"{a.day}–{b.day} {MONTH_SHORT_ID[a.month]} {a.year}"
     return f"{fmt_tgl(a)} – {fmt_tgl(b)}"
+
+
+def fmt_week_basis(weeks: List[int]) -> str:
+    if not weeks:
+        return "—"
+    ws = sorted(weeks)
+    if len(ws) >= 2 and ws == list(range(ws[0], ws[-1] + 1)):
+        return f"Basis W{ws[0]}–W{ws[-1]}"
+    return "Basis " + ", ".join(f"W{w}" for w in ws)
 
 
 def render_kpi_bullet(
@@ -509,10 +563,16 @@ def render_attention_list(items: List[Dict[str, str]]) -> str:
     )
 
 
-def style_plotly(fig: go.Figure, height: int = 275, show_legend: bool = False) -> go.Figure:
+def style_plotly(
+    fig: go.Figure,
+    height: int = 275,
+    show_legend: bool = False,
+    top_margin: Optional[int] = None,
+) -> go.Figure:
+    t_pad = top_margin if top_margin is not None else (34 if show_legend else 14)
     fig.update_layout(
         height=height,
-        margin=dict(l=6, r=10, t=10, b=24),
+        margin=dict(l=6, r=10, t=t_pad, b=24),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(size=11, color=TEXT_SECONDARY, family="-apple-system, BlinkMacSystemFont, Inter, Segoe UI, sans-serif"),
@@ -540,7 +600,7 @@ def style_plotly(fig: go.Figure, height: int = 275, show_legend: bool = False) -
 
 
 def make_rp_ticks(max_val: float, n_steps: int = 4) -> Tuple[List[float], List[str]]:
-    if max_val <= 0:
+    if max_val is None or pd.isna(max_val) or max_val <= 0:
         return [0.0], ["Rp0"]
     raw_step = max_val / n_steps
     mag = 10 ** (len(str(int(raw_step))) - 1) if raw_step >= 10 else 1
@@ -561,12 +621,25 @@ def _clean_cols(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _find_default_file() -> Optional[Path]:
+    script_dir = Path(__file__).resolve().parent
+    candidates = [
+        script_dir / DEFAULT_FILENAME,
+        script_dir / "data" / DEFAULT_FILENAME,
+        Path(DEFAULT_FILENAME),
+    ]
+    for p in candidates:
+        if p.exists() and p.is_file():
+            return p
+    return None
+
+
 @st.cache_data(show_spinner=False)
-def load_warehouse(file_source) -> Dict[str, object]:
-    xls = pd.ExcelFile(file_source, engine="openpyxl")
+def load_warehouse(file_bytes: bytes, source_label: str) -> Dict[str, object]:
+    xls = pd.ExcelFile(io.BytesIO(file_bytes), engine="openpyxl")
     missing = [s for s in REQUIRED_SHEETS if s not in xls.sheet_names]
     if missing:
-        raise ValueError(f"Sheet wajib tidak ditemukan: {', '.join(missing)}")
+        raise ValueError(f"Sheet wajib tidak ditemukan di '{source_label}': {', '.join(missing)}")
 
     dim_klas = _clean_cols(pd.read_excel(xls, "Dimensi Klasifikasi")).dropna(subset=["ID_Klasifikasi"]).copy()
     dim_akun = _clean_cols(pd.read_excel(xls, "Dimensi Akun Kas")).dropna(subset=["ID_Akun"]).copy()
@@ -738,15 +811,17 @@ with st.sidebar:
         help=f"Kosongkan untuk membaca otomatis '{DEFAULT_FILENAME}'.",
     )
     if uploaded is not None:
-        data_source, source_label = uploaded, uploaded.name
-    elif Path(DEFAULT_FILENAME).exists():
-        data_source, source_label = DEFAULT_FILENAME, DEFAULT_FILENAME
+        file_bytes, source_label = uploaded.getvalue(), uploaded.name
     else:
-        st.error(f"File '{DEFAULT_FILENAME}' tidak ditemukan. Unggah file Excel Data Warehouse.")
-        st.stop()
+        default_path = _find_default_file()
+        if default_path is not None:
+            file_bytes, source_label = default_path.read_bytes(), default_path.name
+        else:
+            st.error(f"File '{DEFAULT_FILENAME}' tidak ditemukan. Unggah file Excel Data Warehouse.")
+            st.stop()
 
 try:
-    wh = load_warehouse(data_source)
+    wh = load_warehouse(file_bytes, source_label)
 except Exception as exc:
     st.error(f"Gagal membaca Data Warehouse: {exc}")
     st.stop()
@@ -770,7 +845,7 @@ with st.sidebar:
     week_options = sorted(dim_waktu["Minggu Ke"].unique().tolist())
     week_labels = {
         w: f"W{w} · {fmt_range(dim_waktu.loc[dim_waktu['Minggu Ke'] == w, 'Tanggal'].min(), dim_waktu.loc[dim_waktu['Minggu Ke'] == w, 'Tanggal'].max())}"
-        + (" (parsial)" if str(dim_waktu.loc[dim_waktu["Minggu Ke"] == w, "Minggu Lengkap"].iloc[0]).lower() != "ya" else "")
+        + (" (parsial)" if str(dim_waktu.loc[dim_waktu["Minggu Ke"] == w, "Minggu Lengkap"].iloc[0]).strip().lower() != "ya" else "")
         for w in week_options
     }
     selected_weeks = st.multiselect("Minggu", options=week_options, default=week_options, format_func=lambda w: week_labels[w])
@@ -847,8 +922,8 @@ integrity_ok = (
     and integrity["unmatched_klasifikasi"] == 0
     and integrity["unmatched_akun"] == 0
     and integrity["dup_kas_id"] == 0
-    and integrity["net_diff"] == 0
-    and rekon_diff == 0
+    and integrity["net_diff"] < 0.01
+    and rekon_diff < 0.01
 )
 
 # ==============================================================================
@@ -888,6 +963,7 @@ with tab_overview:
     gap_target = kpi["pendapatan"] - target_eff
     t_kind = "ok" if pencapaian >= 1.0 else "warn"
     t_col = MONEY if pencapaian >= 1.0 else WARN
+    p_scale = max(1.04, pencapaian)
 
     rb = kpi["rasio_biaya"] or 0.0
     b_kind = "ok" if rb <= th_biaya else ("warn" if rb <= 0.70 else "bad")
@@ -909,7 +985,7 @@ with tab_overview:
     c1, c2, c3, c4 = st.columns(4, gap="small")
     c1.markdown(render_kpi_bullet(
         "Pendapatan", fmt_rp(kpi["pendapatan"]), fmt_pct(pencapaian), t_kind,
-        pencapaian * 100.0, 100.0 / max(1.04, pencapaian) if pencapaian > 1.0 else 96.0, t_col,
+        (pencapaian / p_scale) * 100.0, (1.0 / p_scale) * 100.0, t_col,
         f'{"Target bulan" if is_full else f"Prorata {selected_days}h"} {fmt_rp_compact(target_eff)}',
         ("lebih " if gap_target >= 0 else "kurang ") + fmt_rp(abs(gap_target)),
     ), unsafe_allow_html=True)
@@ -938,7 +1014,7 @@ with tab_overview:
     with col_main:
         with chart_card("card_daily"):
             daily_target = target_monthly / total_days_all if total_days_all > 0 else 0
-            avg_daily = float(daily_df["Pendapatan"].mean())
+            avg_daily = float(daily_df["Pendapatan"].mean()) if not daily_df.empty else 0.0
             st.markdown(
                 f'<div class="panel-head chart-card-hook">'
                 f'<span class="panel-title">Pendapatan Harian</span>'
@@ -946,7 +1022,7 @@ with tab_overview:
                 f'</div>',
                 unsafe_allow_html=True,
             )
-            p_max = float(daily_df["Pendapatan"].max())
+            p_max = float(daily_df["Pendapatan"].max()) if not daily_df.empty else 0.0
             bar_cols = [
                 NAVY if (row["Pendapatan"] == p_max and p_max > 0)
                 else (ACCENT if row["Hari"] in ("Sabtu", "Minggu") else ACCENT_WEEKDAY)
@@ -975,11 +1051,15 @@ with tab_overview:
                     x=[None], y=[None], name=lbl,
                     marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
                 )
-            ymd = max(p_max, daily_target) * 1.15
+            ymd = max(p_max, daily_target, 1.0) * 1.15
             tvd, tld = make_rp_ticks(ymd, 4)
+            multi_month = dw_filt["Tanggal"].dt.to_period("M").nunique() > 1
             fig_d.update_yaxes(tickvals=tvd, ticktext=tld, range=[0, ymd])
-            fig_d.update_xaxes(tickformat="%d", dtick=86400000 * (2 if selected_days > 14 else 1))
-            st.plotly_chart(style_plotly(fig_d, height=275, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            fig_d.update_xaxes(
+                tickformat="%d %b" if multi_month else "%d",
+                dtick=86400000 * (2 if selected_days > 14 else 1),
+            )
+            st.plotly_chart(style_plotly(fig_d, height=288, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     with col_attn:
         attn: List[Dict[str, str]] = []
@@ -1007,7 +1087,7 @@ with tab_overview:
             attn.append({"title": "Penjualan Lain-Lain ('KAS')", "meta": f"{fmt_rp(ll['Nominal_Masuk'].sum())} · {len(ll)} tx", "badge": "Rincian minim", "kind": "neutral"})
 
         st.markdown(
-            f'<div class="card">'
+            f'<div class="card card-attn">'
             f'<div class="panel-head"><span class="panel-title">Perlu Perhatian</span>'
             f'<span class="panel-meta">{len(attn)} temuan</span></div>'
             f'{render_attention_list(attn[:6])}'
@@ -1037,7 +1117,7 @@ with tab_overview:
             for _, r in cat_agg.iterrows()
         ]
         st.markdown(
-            f'<div class="card">'
+            f'<div class="card card-pair-low">'
             f'<div class="panel-head"><span class="panel-title">Komposisi Biaya Operasional</span>'
             f'<span class="panel-meta">Total {fmt_rp(tot_b)}</span></div>'
             f'{render_share_rows(cat_rows)}'
@@ -1047,6 +1127,11 @@ with tab_overview:
 
     with col_b2:
         rev_master = ["Penjualan Coin", "Penjualan Lain-Lain", "Penjualan Setrika"]
+        extra_rev = [
+            n for n in sorted(dm_filt.loc[dm_filt["Kategori"] == "Pendapatan", "Nama Klasifikasi"].dropna().unique().tolist())
+            if n not in rev_master
+        ]
+        rev_names = rev_master + extra_rev
         rev_grp = dm_filt[dm_filt["Kategori"] == "Pendapatan"].groupby("Nama Klasifikasi")["Nominal_Masuk"].sum().to_dict()
         rev_tx = dm_filt[dm_filt["Kategori"] == "Pendapatan"].groupby("Nama Klasifikasi")["Kas_ID"].count().to_dict()
         tot_p = kpi["pendapatan"]
@@ -1058,19 +1143,20 @@ with tab_overview:
                 "pct_bar": (rev_grp.get(name, 0) / tot_p * 100.0) if tot_p > 0 else 0.0,
                 "color": NAVY if name == "Penjualan Coin" else (ACCENT_WEEKDAY if rev_grp.get(name, 0) > 0 else GREY_PARTIAL),
             }
-            for name in rev_master
+            for name in rev_names
         ]
         akun_grp = dm_filt.groupby("Nama Akun")["Nominal_Masuk"].sum().to_dict()
+        tot_masuk = float(dm_filt["Nominal_Masuk"].sum())
         akun_cards = "".join(
             f'<div class="mini-stat">'
             f'<div class="mini-stat-label">{esc(a)}</div>'
             f'<div class="mini-stat-val">{esc(fmt_rp_compact(akun_grp.get(a, 0)))}</div>'
-            f'<div class="attn-meta">{esc(fmt_pct(akun_grp.get(a, 0) / tot_p if tot_p > 0 else 0))} masuk</div>'
+            f'<div class="attn-meta">{esc(fmt_pct(akun_grp.get(a, 0) / tot_masuk if tot_masuk > 0 else 0))} masuk</div>'
             f'</div>'
             for a in akun_opts
         )
         st.markdown(
-            f'<div class="card">'
+            f'<div class="card card-pair-low">'
             f'<div class="panel-head"><span class="panel-title">Sumber Pendapatan &amp; Akun Kas</span>'
             f'<span class="panel-meta">Total {fmt_rp(tot_p)}</span></div>'
             f'{render_share_rows(rev_rows)}'
@@ -1094,10 +1180,10 @@ with tab_rev:
     low_d = dow.loc[dow["Rata"].idxmin()] if not dow.empty else None
 
     r1, r2, r3, r4 = st.columns(4, gap="small")
-    r1.markdown(f'<div class="kpi-card"><div class="kpi-label">Rata-rata Harian</div><div class="kpi-value">{fmt_rp(daily_df["Pendapatan"].mean())}</div><div class="kpi-foot"><span>Median {fmt_rp_compact(daily_df["Pendapatan"].median())}</span><span>{selected_days}h</span></div></div>', unsafe_allow_html=True)
-    r2.markdown(f'<div class="kpi-card"><div class="kpi-label">Rata-rata Minggu Lengkap</div><div class="kpi-value">{fmt_rp(avg_comp)}</div><div class="kpi-foot"><span>Basis W2–W4</span><span>{len(comp_wk)} mgg</span></div></div>', unsafe_allow_html=True)
-    r3.markdown(f'<div class="kpi-card"><div class="kpi-label">Hari Tertinggi</div><div class="kpi-value">{esc(peak_d["Hari"]) if peak_d is not None else "—"}</div><div class="kpi-foot"><span>{fmt_rp(peak_d["Rata"]) if peak_d is not None else "—"}</span><span>{int(peak_d["N"]) if peak_d is not None else 0}x</span></div></div>', unsafe_allow_html=True)
-    r4.markdown(f'<div class="kpi-card"><div class="kpi-label">Hari Terendah</div><div class="kpi-value">{esc(low_d["Hari"]) if low_d is not None else "—"}</div><div class="kpi-foot"><span>{fmt_rp(low_d["Rata"]) if low_d is not None else "—"}</span><span>{int(low_d["N"]) if low_d is not None else 0}x</span></div></div>', unsafe_allow_html=True)
+    r1.markdown(f'<div class="kpi-card-sm"><div class="kpi-label">Rata-rata Harian</div><div class="kpi-value">{fmt_rp(daily_df["Pendapatan"].mean())}</div><div class="kpi-foot"><span>Median {fmt_rp_compact(daily_df["Pendapatan"].median())}</span><span>{selected_days}h</span></div></div>', unsafe_allow_html=True)
+    r2.markdown(f'<div class="kpi-card-sm"><div class="kpi-label">Rata-rata Minggu Lengkap</div><div class="kpi-value">{fmt_rp(avg_comp)}</div><div class="kpi-foot"><span>{esc(fmt_week_basis(comp_wk["Minggu_Ke"].tolist()))}</span><span>{len(comp_wk)} mgg</span></div></div>', unsafe_allow_html=True)
+    r3.markdown(f'<div class="kpi-card-sm"><div class="kpi-label">Hari Tertinggi</div><div class="kpi-value">{esc(peak_d["Hari"]) if peak_d is not None else "—"}</div><div class="kpi-foot"><span>{fmt_rp(peak_d["Rata"]) if peak_d is not None else "—"}</span><span>{int(peak_d["N"]) if peak_d is not None else 0}x</span></div></div>', unsafe_allow_html=True)
+    r4.markdown(f'<div class="kpi-card-sm"><div class="kpi-label">Hari Terendah</div><div class="kpi-value">{esc(low_d["Hari"]) if low_d is not None else "—"}</div><div class="kpi-foot"><span>{fmt_rp(low_d["Rata"]) if low_d is not None else "—"}</span><span>{int(low_d["N"]) if low_d is not None else 0}x</span></div></div>', unsafe_allow_html=True)
 
     st.markdown('<div style="height:0.7rem;"></div>', unsafe_allow_html=True)
     cv1, cv2 = st.columns([1.2, 1.0], gap="medium")
@@ -1129,11 +1215,11 @@ with tab_rev:
                     x=[None], y=[None], name=lbl,
                     marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
                 )
-            ymw = max(float(weekly_df["Pendapatan"].max()), float(weekly_df["Biaya_Op"].max())) * 1.18
+            ymw = max(float(weekly_df["Pendapatan"].max()), float(weekly_df["Biaya_Op"].max()), 1.0) * 1.18 if not weekly_df.empty else 1.0
             tv, tl = make_rp_ticks(ymw, 4)
             fig_w.update_yaxes(tickvals=tv, ticktext=tl, range=[0, ymw])
             fig_w.update_layout(barmode="group")
-            st.plotly_chart(style_plotly(fig_w, height=275, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(style_plotly(fig_w, height=288, show_legend=True, top_margin=34), use_container_width=True, config={"displayModeBar": False})
 
     with cv2:
         with chart_card("card_dow"):
@@ -1144,17 +1230,21 @@ with tab_rev:
                 '</div>',
                 unsafe_allow_html=True,
             )
-            dmax, dmin = float(dow["Rata"].max()), float(dow["Rata"].min())
-            fig_dow = go.Figure(go.Bar(
-                x=dow["Hari"], y=dow["Rata"],
-                marker_color=[NAVY if v == dmax else (WARN if v == dmin else ACCENT_WEEKDAY) for v in dow["Rata"]],
-                marker_line_width=0,
-                customdata=list(zip(dow["N"], dow["Total"])),
-                hovertemplate="<b>%{x}</b> (%{customdata[0]} hari)<br>Rata-rata: Rp%{y:,.0f}<br>Total: Rp%{customdata[1]:,.0f}<extra></extra>",
-            ))
-            tv2, tl2 = make_rp_ticks(dmax * 1.15, 4)
-            fig_dow.update_yaxes(tickvals=tv2, ticktext=tl2, range=[0, dmax * 1.15])
-            st.plotly_chart(style_plotly(fig_dow, height=275), use_container_width=True, config={"displayModeBar": False})
+            if not dow.empty:
+                dmax, dmin = float(dow["Rata"].max()), float(dow["Rata"].min())
+                fig_dow = go.Figure(go.Bar(
+                    x=dow["Hari"], y=dow["Rata"],
+                    marker_color=[NAVY if v == dmax else (WARN if v == dmin else ACCENT_WEEKDAY) for v in dow["Rata"]],
+                    marker_line_width=0,
+                    customdata=list(zip(dow["N"], dow["Total"])),
+                    hovertemplate="<b>%{x}</b> (%{customdata[0]} hari)<br>Rata-rata: Rp%{y:,.0f}<br>Total: Rp%{customdata[1]:,.0f}<extra></extra>",
+                ))
+                y_dow_max = max(dmax, 1.0) * 1.15
+                tv2, tl2 = make_rp_ticks(y_dow_max, 4)
+                fig_dow.update_yaxes(tickvals=tv2, ticktext=tl2, range=[0, y_dow_max])
+                st.plotly_chart(style_plotly(fig_dow, height=288, show_legend=False, top_margin=34), use_container_width=True, config={"displayModeBar": False})
+            else:
+                st.markdown('<div class="empty-note">Tidak ada data harian.</div>', unsafe_allow_html=True)
 
     wk_disp = weekly_df[["Minggu", "Rentang", "Status_Minggu", "Pendapatan", "Biaya_Op", "HPP", "Surplus_Op", "Rasio_Biaya", "Rasio_HPP", "Margin", "WoW"]].copy()
     for col in ["Pendapatan", "Biaya_Op", "HPP", "Surplus_Op"]:
@@ -1190,22 +1280,30 @@ with tab_cost:
             for _, r in hpp_grp.iterrows()
         ]
         st.markdown(
-            f'<div class="card"><div class="panel-head"><span class="panel-title">Rincian HPP (Bahan &amp; Energi)</span>'
+            f'<div class="card card-hpp"><div class="panel-head"><span class="panel-title">Rincian HPP (Bahan &amp; Energi)</span>'
             f'<span class="panel-meta">Total {fmt_rp(hpp_tot)} · {fmt_pct(kpi["rasio_hpp"])} omset</span></div>'
             f'{render_share_rows(hpp_rows)}</div>',
             unsafe_allow_html=True,
         )
 
     with cb2:
-        sel_cat = st.selectbox("Telusuri kategori biaya", ["Semua Kategori"] + sorted(biaya_only["Kategori"].dropna().unique().tolist()))
-        sub_b = biaya_only if sel_cat == "Semua Kategori" else biaya_only[biaya_only["Kategori"] == sel_cat]
-        top_k = sub_b.groupby(["Nama Klasifikasi", "Kategori"], as_index=False).agg(Nominal=("Nominal_Keluar", "sum"), Tx=("Kas_ID", "count")).sort_values("Nominal", ascending=False).head(10)
         with chart_card("card_top_cost"):
             st.markdown(
-                f'<div class="panel-head chart-card-hook">'
-                f'<span class="panel-title">Top Klasifikasi Biaya</span>'
-                f'<span class="panel-meta">{esc(sel_cat)} · {fmt_rp(sub_b["Nominal_Keluar"].sum())}</span>'
-                f'</div>',
+                '<div class="panel-head chart-card-hook" style="margin-bottom:0.2rem;">'
+                '<span class="panel-title">Top Klasifikasi Biaya</span>'
+                '<span class="panel-meta">Filter kategori</span>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+            sel_cat = st.selectbox(
+                "Telusuri kategori biaya",
+                ["Semua Kategori"] + sorted(biaya_only["Kategori"].dropna().unique().tolist()),
+                label_visibility="collapsed",
+            )
+            sub_b = biaya_only if sel_cat == "Semua Kategori" else biaya_only[biaya_only["Kategori"] == sel_cat]
+            top_k = sub_b.groupby(["Nama Klasifikasi", "Kategori"], as_index=False).agg(Nominal=("Nominal_Keluar", "sum"), Tx=("Kas_ID", "count")).sort_values("Nominal", ascending=False).head(10)
+            st.markdown(
+                f'<div class="panel-meta" style="margin-top:0.1rem;">{esc(sel_cat)} · Total {fmt_rp(sub_b["Nominal_Keluar"].sum())}</div>',
                 unsafe_allow_html=True,
             )
             fig_bk = go.Figure()
@@ -1223,11 +1321,11 @@ with tab_cost:
                     x=[None], y=[None], orientation="h", name=lbl,
                     marker_color=col, marker_line_width=0, showlegend=True, hoverinfo="skip",
                 )
-            xmb = float(top_k["Nominal"].max()) * 1.18 if not top_k.empty else 1.0
+            xmb = max(float(top_k["Nominal"].max()), 1.0) * 1.18 if not top_k.empty else 1.0
             tvb, tlb = make_rp_ticks(xmb, 4)
             fig_bk.update_xaxes(tickvals=tvb, ticktext=tlb, range=[0, xmb], showgrid=True, gridcolor="rgba(22, 62, 122, 0.12)")
-            fig_bk.update_yaxes(showgrid=False)
-            st.plotly_chart(style_plotly(fig_bk, height=295, show_legend=True), use_container_width=True, config={"displayModeBar": False})
+            fig_bk.update_yaxes(showgrid=False, automargin=True)
+            st.plotly_chart(style_plotly(fig_bk, height=288, show_legend=True), use_container_width=True, config={"displayModeBar": False})
 
     if len(biaya_only) >= 4:
         q1, q3 = float(biaya_only["Nominal_Keluar"].quantile(0.25)), float(biaya_only["Nominal_Keluar"].quantile(0.75))
@@ -1243,3 +1341,5 @@ with tab_cost:
             od["Nominal_Keluar"] = od["Nominal_Keluar"].apply(fmt_rp)
             od.columns = ["Kas ID", "Tanggal", "Kategori", "Klasifikasi", "Keterangan", "Nominal"]
             st.dataframe(od, use_container_width=True, hide_index=True)
+        else:
+            st.markdown('<div class="empty-note">Tidak ada transaksi biaya di atas batas atas IQR pada filter aktif.</div>', unsafe_allow_html=True)
