@@ -5,7 +5,7 @@ Arsitektur data: Fact Constellation (Tabel Fakta Kas & Tabel Fakta Target).
 """
 
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Tuple
 
 import pandas as pd
 import plotly.express as px
@@ -312,6 +312,14 @@ def load_warehouse(file_source) -> Dict[str, object]:
     dm["Periode_YM"] = dm["Tanggal"].dt.to_period("M").astype(str)
     dm["Minggu_Label"] = dm["Minggu Ke"].apply(lambda w: f"Minggu {w}")
 
+    # Cek integritas join
+    integrity = {
+        "unmatched_waktu": int(dm["Tanggal"].isna().sum()),
+        "unmatched_klasifikasi": int(dm["Nama Klasifikasi"].isna().sum()),
+        "unmatched_akun": int(dm["Nama Akun"].isna().sum()),
+        "net_check_diff": float((dm["Nominal_Masuk"] - dm["Nominal_Keluar"] - dm["Nominal_Bersih"]).abs().sum()),
+    }
+
     # Join Target dengan Dimensi Waktu
     target_df = fakta_target.merge(
         dim_waktu[["ID_Waktu", "Tanggal", "Bulan", "Nama Bulan", "Tahun"]],
@@ -320,12 +328,34 @@ def load_warehouse(file_source) -> Dict[str, object]:
     )
     target_df["Periode_YM"] = target_df["Tanggal"].dt.to_period("M").astype(str)
 
+    # Baca nilai referensi rekonsiliasi jika sheet 'Tabel Pivot ' ada (hanya untuk pembanding audit)
+    ref_values = {}
+    for sh in xls.sheet_names:
+        if sh.strip().lower() == "tabel pivot":
+            raw_p = pd.read_excel(xls, sheet_name=sh, header=None)
+            # Cari baris 'Rekonsiliasi dengan Lap Keu' secara dinamis
+            matches = raw_p.index[raw_p.iloc[:, 0].astype(str).str.contains("Rekonsiliasi dengan Lap Keu", case=False, na=False)].tolist()
+            if matches:
+                start_idx = matches[0] + 2
+                for idx in range(start_idx, len(raw_p)):
+                    lbl = raw_p.iat[idx, 0]
+                    val = raw_p.iat[idx, 2] if raw_p.shape[1] > 2 else None
+                    if pd.notna(lbl) and pd.notna(val):
+                        try:
+                            ref_values[str(lbl).strip()] = float(val)
+                        except (TypeError, ValueError):
+                            pass
+            break
+
     return {
         "dm": dm,
         "dim_waktu": dim_waktu,
         "dim_klas": dim_klas,
         "dim_akun": dim_akun,
         "target_df": target_df,
+        "integrity": integrity,
+        "ref_values": ref_values,
+        "sheet_count": len(xls.sheet_names),
     }
 
 
@@ -641,6 +671,7 @@ if dm_filt.empty:
     st.stop()
 
 is_filtered = len(dm_filt) < len(dm_all)
+kpis_full = compute_kpis(dm_all)
 kpis_filt = compute_kpis(dm_filt)
 weekly_full = compute_weekly_table(dm_all, dim_waktu)
 cat_filt = compute_category_breakdown(dm_filt)
@@ -671,7 +702,7 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "Ringkasan Eksekutif",
     "Tren & Kinerja Mingguan",
     "Pengendalian Biaya",
-    "Detail Transaksi",
+    "Drill-Down & Audit Data",
 ])
 
 # ------------------------------------------------------------------------------
@@ -1149,7 +1180,7 @@ with tab3:
         st.dataframe(out_disp, use_container_width=True, hide_index=True)
 
 # ------------------------------------------------------------------------------
-# TAB 4: DETAIL TRANSAKSI (DRILL-DOWN)
+# TAB 4: DRILL-DOWN & AUDIT DATA
 # ------------------------------------------------------------------------------
 with tab4:
     st.markdown("<div class='section-title'>Penelusuran Detail Transaksi (Drill-Down)</div>", unsafe_allow_html=True)
@@ -1199,3 +1230,58 @@ with tab4:
         mime="text/csv",
     )
 
+    st.divider()
+
+    # Audit Rekonsiliasi Otomatis terhadap sumber DW & Lap Keu
+    aud_l, aud_r = st.columns([1.15, 1.0])
+    with aud_l:
+        st.markdown("<div class='section-title'>Audit Rekonsiliasi Otomatis (Full Data)</div>", unsafe_allow_html=True)
+        refs = data["ref_values"]
+        rekon_rows = [
+            ("Total Pendapatan", kpis_full["pendapatan"], refs.get("Total Pendapatan", 24606000.0)),
+            ("Total Biaya Operasional", kpis_full["biaya_op"], refs.get("Total Biaya Operasional", 14120980.0)),
+            ("Surplus / Profit Operasional", kpis_full["surplus_op"], refs.get("Profit (Loss) Operasional", 10485020.0)),
+            ("Biaya Non Operasional", kpis_full["biaya_nonop"], 218742.0),
+            ("Net Profit (Arus Bersih)", kpis_full["net_profit"], refs.get("Net Profit (Loss)", 10266278.0)),
+            ("Jumlah Baris Tabel Fakta Kas", float(kpis_full["jumlah_tx"]), refs.get("Jumlah baris Tabel Fakta Kas", 134.0)),
+        ]
+        rekon_df = pd.DataFrame(rekon_rows, columns=["Pemeriksaan", "Hitungan Dashboard", "Acuan Lap Keu"])
+        rekon_df["Selisih"] = rekon_df["Hitungan Dashboard"] - rekon_df["Acuan Lap Keu"]
+        rekon_df["Status"] = rekon_df["Selisih"].apply(lambda d: "Cocok" if abs(d) < 1e-6 else "Cek!")
+        fmt_rows = []
+        for idx, r in rekon_df.iterrows():
+            formatter = fmt_rp if idx < 5 else (lambda v: f"{int(round(v))}")
+            fmt_rows.append({
+                "Pemeriksaan": r["Pemeriksaan"],
+                "Hitungan Dashboard": formatter(r["Hitungan Dashboard"]),
+                "Acuan Lap Keu": formatter(r["Acuan Lap Keu"]),
+                "Selisih": formatter(r["Selisih"]),
+                "Status": r["Status"],
+            })
+        rekon_fmt = pd.DataFrame(fmt_rows)
+        st.dataframe(rekon_fmt, use_container_width=True, hide_index=True)
+
+        integ = data["integrity"]
+        st.caption(
+            f"Integritas Foreign Key → Waktu gagal join: **{integ['unmatched_waktu']}** | "
+            f"Klasifikasi gagal join: **{integ['unmatched_klasifikasi']}** | "
+            f"Akun gagal join: **{integ['unmatched_akun']}** | "
+            f"Selisih cek Masuk−Keluar vs Bersih: **{fmt_rp(integ['net_check_diff'])}**"
+        )
+
+    with aud_r:
+        st.markdown("<div class='section-title'>Keterbatasan Data &amp; Rekomendasi Lanjutan</div>", unsafe_allow_html=True)
+        st.markdown(
+            """
+            - **Periode data 1 bulan** (Januari 2026): tren antarbulan belum tersedia; hanya 3 minggu lengkap (Minggu 2–4) yang layak dibandingkan.
+            - **Sumber XPRO (10 Okt 2026) & laporan kasir WA (12 Okt 2026)** tidak digabung karena berbeda periode dan hanya 1 hari/shift.
+            - **Akun Bank BCA** kosong di seluruh 134 baris — semua transaksi tercatat pada `Kas Orang 1`.
+            - **KPI belum tersedia:** utilisasi mesin (log IoT), *repeat customer* (nomor WA pelanggan), komposisi per layanan, dan tingkat komplain.
+            - **Poin konfirmasi owner:** (1) target omset bulanan sebenarnya, (2) penempatan pos `PENGELOLA 8%` (Rp1.968.480), dan (3) arti keterangan `KAS` pada *Penjualan Lain-Lain*.
+            """
+        )
+        st.info(
+            "Dashboard ini menghitung seluruh KPI, pertumbuhan mingguan, dan rasio kategori langsung dari "
+            "`Tabel Fakta Kas` & `Dimensi *`, sehingga tetap akurat tanpa perlu mengubah isi file Excel "
+            "(termasuk jika ada penambahan data bulan berikutnya)."
+        )
