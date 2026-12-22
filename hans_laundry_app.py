@@ -18,8 +18,7 @@ import streamlit as st
 # 1. KONFIGURASI & DESIGN TOKENS
 # ==============================================================================
 st.set_page_config(
-    page_title="Han's Laundry - BI Dashboard",
-    page_icon="📊",
+    page_title="Dashboard Han's Laundry",
     layout="wide",
     initial_sidebar_state="expanded",
 )
